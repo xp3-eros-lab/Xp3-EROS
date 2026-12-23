@@ -1,0 +1,589 @@
+{
+  "firmware_id": "xpro3-200",
+  "source_size": 50087104,
+  "source_sha256": "30ca22af2e1341c65d8f0637cc5e3ec675628cee8f517de0f1275bb5725c9f39",
+  "update_filename": "FWUP0021.DAT",
+  "generation": "xp4",
+  "plan": {
+    "size": 66535424,
+    "entry": 0,
+    "regions": [
+      {
+        "name": "loader+sync",
+        "address": 0,
+        "source": {
+          "dat_offset": 131700,
+          "size": 262144,
+          "compression": "raw",
+          "decoded_size": 262144,
+          "sha256": "28174d37409f7eb900eeaf58b9f925f62c4a99dad878b2509ecc8fdfee5b9cb5"
+        }
+      },
+      {
+        "name": "section table",
+        "address": 13762560,
+        "source": {
+          "dat_offset": 1311348,
+          "size": 1024,
+          "compression": "raw",
+          "decoded_size": 1024,
+          "sha256": "43d88401e72ff44d36533eb0545ce076288e45ff5f387c14d6f892f5b29e7c0c"
+        }
+      },
+      {
+        "name": "kernel0",
+        "address": 262144,
+        "source": {
+          "dat_offset": 393844,
+          "size": 110784,
+          "compression": "raw",
+          "decoded_size": 110784,
+          "sha256": "bae8613409663200796fef039468f00895924921f07179c987e368f4bc0a6111"
+        }
+      },
+      {
+        "name": "resources1",
+        "address": 1966080,
+        "source": {
+          "dat_offset": 25166452,
+          "size": 5927988,
+          "compression": "raw",
+          "decoded_size": 5927988,
+          "sha256": "6641b5907b5a3e650b6690801e4cd6b9954d567b4e52fe2c14c1d6dff144a9ef"
+        }
+      },
+      {
+        "name": "resources2",
+        "address": 8257536,
+        "source": {
+          "dat_offset": 31195764,
+          "size": 671421,
+          "compression": "raw",
+          "decoded_size": 671421,
+          "sha256": "748de5756e3114a56ce6baeb86fd321e3ff2a036dd882a654d53c96534f8f844"
+        }
+      },
+      {
+        "name": "module3",
+        "address": 13763584,
+        "source": {
+          "dat_offset": 1442420,
+          "size": 175424,
+          "compression": "raw",
+          "decoded_size": 175424,
+          "sha256": "bbb0b4b172ba152260d38b9b890d277a01f145fb4367ad5c0d479f4ef8d92765"
+        }
+      },
+      {
+        "name": "module4",
+        "address": 14812160,
+        "source": {
+          "dat_offset": 1966708,
+          "size": 175424,
+          "compression": "raw",
+          "decoded_size": 175424,
+          "sha256": "f43c1ab893257d35fd072c01930bf3d97d351a818ad7a997c6e478c62cc873a7"
+        }
+      },
+      {
+        "name": "section5",
+        "address": 15863808,
+        "source": {
+          "dat_offset": 2490996,
+          "size": 3276800,
+          "compression": "method4",
+          "decoded_size": 7530776,
+          "sha256": "c45dbd72ba3f2733c73713ae301fb0ac3c359df14d5cae5c0d94cfe6bb154f23"
+        }
+      },
+      {
+        "name": "section6",
+        "address": 30289920,
+        "source": {
+          "dat_offset": 5767796,
+          "size": 4849664,
+          "compression": "method4",
+          "decoded_size": 8667136,
+          "sha256": "bc49ab43766dea21e43b812e2dc6f8b473c7bb4ca0cd4decd7427da659934546"
+        }
+      },
+      {
+        "name": "overlays",
+        "address": 55869440,
+        "source": {
+          "dat_offset": 10617460,
+          "size": 10665984,
+          "compression": "raw",
+          "decoded_size": 10665984,
+          "sha256": "b2955887c7a3aab7f516171a30f90501832f4631fdc7df9ac2ab43203a08e5ad"
+        }
+      }
+    ],
+    "bss": [
+      {
+        "name": "kernel0",
+        "address": 372928,
+        "size": 164864
+      },
+      {
+        "name": "module3",
+        "address": 13939008,
+        "size": 256704
+      },
+      {
+        "name": "module4",
+        "address": 14987584,
+        "size": 256704
+      },
+      {
+        "name": "section5",
+        "address": 23396352,
+        "size": 6893568
+      },
+      {
+        "name": "section6",
+        "address": 38957056,
+        "size": 16912384
+      }
+    ],
+    "edits": [
+      {
+        "address": 41708,
+        "old": 1,
+        "new": 0,
+        "what": "select stock XP4 RAM-preloaded loader branch"
+      },
+      {
+        "address": 13762568,
+        "old": 0,
+        "new": 1,
+        "what": "XP4 section table preloaded flag"
+      }
+    ]
+  },
+  "packaging": null,
+  "exr": null,
+  "setup": {
+    "dat_offset": 628,
+    "active_size": 29440,
+    "active_sha256": "4bd5b6f7aceb8f2da509d43b5e04ddfafd9b38f4a7b82791e8bc5ac58ee10901",
+    "slot_size": 131072,
+    "flash_aperture": 4026531840,
+    "code_offset": 2048,
+    "code_size": 6848,
+    "code_sha256": "6b168c597219e780faada477522407f75546e2ae73b2c4230060228bb7e8f437",
+    "continuation_offset": 29280,
+    "continuation_address": 4026561120,
+    "linked_sram_base": 4293984256
+  },
+  "xp5": null,
+  "cold_start": {
+    "mode_flag": 41708,
+    "mode_test": 1484,
+    "preload": {
+      "address_limit": 536870912,
+      "enabled_byte": 23380220,
+      "byte_limit": 50200576,
+      "byte_reader": {
+        "address": 18066056,
+        "size": 68,
+        "sha256": "ae82e5029a952bd1e7bac1e81b5d9f04a339c403113c61d8b7eff6cedfcbe87e"
+      },
+      "indexed_reader": {
+        "address": 18066728,
+        "size": 228,
+        "sha256": "422238e32f958754f01274818ed16c34b9850631d851864ee14e8227bf8ce5cd"
+      },
+      "cache_maintenance": {
+        "address": 18164716,
+        "size": 40,
+        "sha256": "9a394a476890b240ed663ce9d83adfaf33733c9f2313a5f68843b736e93f27b4"
+      },
+      "discards": [
+        {
+          "address": 18068208,
+          "size": 4,
+          "sha256": "1eedc2b6798a43bfd95e473f9fa5abebf021b2f7c4e84104e1a191cc35cd2942"
+        }
+      ],
+      "resources": [
+        {
+          "address": 18071504,
+          "size": 88,
+          "sha256": "f17732d6a177f5a67c98ac03d0e3c87c11b25d124f9a3fb9e88fcbd8cfff230b"
+        },
+        {
+          "address": 18071784,
+          "size": 88,
+          "sha256": "7deb6ee0c06259fa309c06019b270fbd43a2314b883cc67d2807192e364aae5b"
+        }
+      ],
+      "witnesses": [
+        {
+          "address": 18230884,
+          "size": 32,
+          "sha256": "c3dde0095d69557544f23c814159518bbb42c57370fe6564ef799c74330b599c"
+        },
+        {
+          "address": 18067736,
+          "size": 508,
+          "sha256": "19e64ddb6c00a85d23722bc9bb0d4b104d58f65da597d1b81c5d3ce7e4a64013"
+        },
+        {
+          "address": 18068244,
+          "size": 236,
+          "sha256": "db33801fa29a1eef055b61c099c22a8448c0b76198349b0a9dba73371e141633"
+        },
+        {
+          "address": 18141480,
+          "size": 144,
+          "sha256": "c9b2871f387f542c307758bc7b5ab4222398aa3a6a2d8beae339cc33ab8e504a"
+        },
+        {
+          "address": 18231060,
+          "size": 148,
+          "sha256": "f84013496e4e69d0756a4e7db8f9d546d77d389a04cf715d67e0edd5f33ff13f"
+        },
+        {
+          "address": 18071504,
+          "size": 88,
+          "sha256": "f17732d6a177f5a67c98ac03d0e3c87c11b25d124f9a3fb9e88fcbd8cfff230b"
+        },
+        {
+          "address": 18071784,
+          "size": 88,
+          "sha256": "7deb6ee0c06259fa309c06019b270fbd43a2314b883cc67d2807192e364aae5b"
+        },
+        {
+          "address": 18066124,
+          "size": 60,
+          "sha256": "82f95b83b8c1e0385d38299ab64e16d93fe0444578ffd0f2f52bf45adf066a6d"
+        },
+        {
+          "address": 18070704,
+          "size": 112,
+          "sha256": "1470a22dd8d1b11ed12c752bd2d254e61243674b209236928c07dca006cb1a12"
+        },
+        {
+          "address": 18070892,
+          "size": 36,
+          "sha256": "3ecbf34351bb10e17976b0ee6976b68c66aef52c123c50ea43a26ed36487c370"
+        },
+        {
+          "address": 18070928,
+          "size": 44,
+          "sha256": "329baf8fe2c6df2307e8de7278b02405fb02aacc2c59c58843c19457774ed954"
+        },
+        {
+          "address": 18067480,
+          "size": 136,
+          "sha256": "c306d166534320481918ac292f323b7d331da9b7927f3396e6d74d4d42222d1a"
+        },
+        {
+          "address": 18068808,
+          "size": 440,
+          "sha256": "6332338d6c70ce7165b3fb7731c3f3c43144e58005637b07b9bc4f0eca7c8c24"
+        },
+        {
+          "address": 18070972,
+          "size": 304,
+          "sha256": "f14182c98077c9466d86f141bfb917b858bf2a0a85a704f58f7e325212cc3c4c"
+        },
+        {
+          "address": 18071328,
+          "size": 128,
+          "sha256": "64bbf699f1a07de1994268292127faa9861f21f43c00793e715699d8fefcef25"
+        },
+        {
+          "address": 18071456,
+          "size": 48,
+          "sha256": "1aa69ec13becfcc1bbc042a980b92f98a49f7c5b2e371ce65ac3c878a75f72c7"
+        },
+        {
+          "address": 18071592,
+          "size": 192,
+          "sha256": "3c0872687a5c40cef5aabfc099b43124a278550d3e31329139e3d0079cb0dac9"
+        },
+        {
+          "address": 22805196,
+          "size": 420,
+          "sha256": "b1d34213e1a104b9ee29e55bcd21ae49028fbfb9258ff26409af0d5ae4e01de7"
+        },
+        {
+          "address": 18071872,
+          "size": 72,
+          "sha256": "ee11fd8a57eb98007276df32bb481d389d17f1186c5213e50f83252f0dfa76cb"
+        },
+        {
+          "address": 22805112,
+          "size": 84,
+          "sha256": "8f30905b28122a5800ebb5de55c91c3e504360bb8af9d6dcaa48f3246776b1be"
+        },
+        {
+          "address": 18072100,
+          "size": 108,
+          "sha256": "80f4df931573f7b5ea52dcea34c85daf880f79ddad3d839660c216128ef16b12"
+        },
+        {
+          "address": 22805100,
+          "size": 12,
+          "sha256": "8ee4b6390f76293abe79393c758aa387a1b1bbd8bca0f04ab3b9fdc7ccec621f"
+        },
+        {
+          "address": 18078300,
+          "size": 48,
+          "sha256": "6b32cf4f33646d9b07d268bc89aa88a1ec5ac4be93b1e68997302bef318f85ed"
+        },
+        {
+          "address": 18064736,
+          "size": 144,
+          "sha256": "866956e3195921c8b932bbe215aac27d16dadcb7e32de1f5039baafb3c1ce1c9"
+        },
+        {
+          "address": 18065140,
+          "size": 136,
+          "sha256": "d9065f91c931f3bb3111a175bc2392bd619818043569d6c85106ba2b97a2fc80"
+        },
+        {
+          "address": 18065340,
+          "size": 412,
+          "sha256": "9e973568eee150472e5561240c0cb9edbd2ee062e757cf5d2eee817ae0c3a984"
+        },
+        {
+          "address": 18164716,
+          "size": 40,
+          "sha256": "9a394a476890b240ed663ce9d83adfaf33733c9f2313a5f68843b736e93f27b4"
+        }
+      ],
+      "edits": [
+        {
+          "address": 18064880,
+          "old": 122695680,
+          "new": 13250560,
+          "what": "startup defaults source"
+        },
+        {
+          "address": 18065484,
+          "old": 3808432128,
+          "new": 3808432128,
+          "what": "startup defaults source"
+        },
+        {
+          "address": 18065488,
+          "old": 3812628304,
+          "new": 3812626634,
+          "what": "startup defaults source"
+        },
+        {
+          "address": 23380204,
+          "old": 1,
+          "new": 0,
+          "what": "select startup configuration defaults"
+        }
+      ],
+      "placements": [
+        {
+          "name": "raw resource block padding",
+          "address": 8928957,
+          "source": {
+            "dat_offset": 31867185,
+            "size": 115011,
+            "decoded_size": 115011,
+            "compression": "raw",
+            "sha256": "6873d08159ef53cbf618f037fc99ad386b7c0d2dabe8adb65c5f018711dd3af9"
+          }
+        }
+      ],
+      "ranges": [
+        {
+          "name": "configuration defaults",
+          "offset": 786432,
+          "address": null,
+          "source": {
+            "dat_offset": 787060,
+            "size": 524288,
+            "decoded_size": 524288,
+            "compression": "raw",
+            "sha256": "3fe650ab40516e89e25afe5eec62a92a81f8212d20aaa7fcfb350cc90e94290b"
+          }
+        },
+        {
+          "name": "source-table data",
+          "offset": 23461888,
+          "address": 10485760,
+          "source": {
+            "dat_offset": 23462516,
+            "size": 1703936,
+            "decoded_size": 1703936,
+            "compression": "raw",
+            "sha256": "eb2856740ce3bb06c13d1577bdd28196c66d20382631e764f8014843a32e8d38"
+          }
+        },
+        {
+          "name": "fixed resource data",
+          "offset": 46530560,
+          "address": 12189696,
+          "source": {
+            "dat_offset": 46531188,
+            "size": 1048576,
+            "decoded_size": 1048576,
+            "compression": "raw",
+            "sha256": "c23923a1e43dc775b2a976297601969dcdf9053d0bace541c92232e7646493ed"
+          }
+        },
+        {
+          "name": "selectable resource bank",
+          "offset": 23199744,
+          "address": null,
+          "source": {
+            "dat_offset": 23200372,
+            "size": 131072,
+            "decoded_size": 131072,
+            "compression": "raw",
+            "sha256": "13d01d438b3252a9beb8697c16b74a2ccb787935e5b4d6376f173ed16b711bec"
+          }
+        },
+        {
+          "name": "selectable resource bank",
+          "offset": 31981568,
+          "address": null,
+          "source": {
+            "dat_offset": 31982196,
+            "size": 14155776,
+            "decoded_size": 14155776,
+            "compression": "raw",
+            "sha256": "ff27c81d904faa0d73593b844350c8b5b696730d11d0d0f3637b725b5d12cf55"
+          }
+        }
+      ],
+      "exclusions": [
+        {
+          "name": "configuration working view",
+          "address": 68583424,
+          "size": 4718592
+        }
+      ],
+      "defaults": {
+        "address": 13238272,
+        "size": 524288,
+        "flag": 23380204,
+        "initialize": {
+          "address": 18065340,
+          "size": 412,
+          "sha256": "9e973568eee150472e5561240c0cb9edbd2ee062e757cf5d2eee817ae0c3a984"
+        },
+        "calls": [
+          {
+            "address": 18233156,
+            "size": 4,
+            "sha256": "7654524bae62741eff6070e2d05317992f9545ea7b808f2aba346051b074a736"
+          }
+        ]
+      },
+      "native_file": {
+        "open": {
+          "address": 18145136,
+          "size": 212,
+          "sha256": "de8586c2965188531f3919e0119df61a87c1df47036d7496923a300c9c141815"
+        },
+        "table_cell": 26817852,
+        "table_address": 13763584,
+        "drive_map": 26822416,
+        "read": {
+          "address": 18145348,
+          "size": 84,
+          "sha256": "776ab6b9a7863c1a34df17c7cf633b4f5c40111e74a1cde2fae69f5fc182a2e0"
+        },
+        "close": {
+          "address": 18145516,
+          "size": 84,
+          "sha256": "308e365e0ca65625cf4117585b7f9ff66b185b2312a9b167d00724f50e7863c6"
+        },
+        "seek": {
+          "address": 18145700,
+          "size": 100,
+          "sha256": "43acd1659739d6aa9a10a57d9db4b3a07f37a61603571310d479e067a8cfebb6"
+        },
+        "create_semaphore": {
+          "address": 18154000,
+          "size": 212,
+          "sha256": "6dd3ba5a8f12fd072d57b754fcacb1acca12222aff30f7018d5d91cdc71e62f3"
+        },
+        "wait_semaphore": {
+          "address": 18154364,
+          "size": 80,
+          "sha256": "e5cc07379f2f72ecc905faaefbfd22fb06f182b7a6ddb86740e3da8521c1bf7e"
+        },
+        "signal_semaphore": {
+          "address": 18154444,
+          "size": 108,
+          "sha256": "4d79b002617c8c8ff87673f758ad591157c96f9048cd3564ebdb68567f5fc9a6"
+        }
+      }
+    }
+  },
+  "file_api": {
+    "mount": 4293927888,
+    "open": 4293928064,
+    "read": 4293928420,
+    "close": 4293928920,
+    "load_address": 4293984256,
+    "workspace": 4294105088
+  },
+  "sd_boot_combination": {
+    "usb": false,
+    "hold": [
+      {
+        "id": "fn1_button"
+      },
+      {
+        "id": "rear_command_dial.press"
+      }
+    ]
+  },
+  "firmware_update": null,
+  "updater": {
+    "public_version": [
+      2,
+      0
+    ],
+    "version_getter": {
+      "address": 18065984,
+      "size": 72,
+      "sha256": "0da07e49d0c0fb8e3c46d00a3fa4fb0ec0de11fbf162547693cb9130a0b20cf1"
+    },
+    "configuration": {
+      "kind": "reader",
+      "address": 18063824
+    },
+    "getter_arguments": 1,
+    "comparison": {
+      "address": 31807684,
+      "size": 608,
+      "sha256": "bb4b9fdb4a9c3a2f666ce3ced163c50710719a02a6b468153a8f8154a71b8d29"
+    },
+    "target_major": 26758260,
+    "target_minor": 26758264,
+    "current_major": 26758268,
+    "current_minor": 26758272,
+    "version_producer": {
+      "address": 34444032,
+      "size": 248,
+      "sha256": "17c5de9532c4d54dc7c8bbca94c7ddb6e164e0cf44d8eb591b5f8b4043300218"
+    },
+    "producer_stop": 34444068,
+    "version_context_pointer": 47921256,
+    "version_context": 26757736,
+    "current_major_setter": {
+      "address": 34447628,
+      "size": 52,
+      "sha256": "9adb46c46fd9df9a3aa59e8625e7203016783390dbf47353c94fe1d8fcae4b5a"
+    },
+    "current_minor_setter": {
+      "address": 34447680,
+      "size": 52,
+      "sha256": "7f66ff5f1128522c595b58cc2fef84534b9eb9b036377aca320e6407122951f1"
+    }
+  },
+  "missing": []
+}

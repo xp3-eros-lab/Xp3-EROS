@@ -1,0 +1,33 @@
+name: "Copyright / Trademark / Compliance Notice (侵权与合规通知)"
+description: "版权方、商标权人或法务合规团队的通知与下架快速通道 / Fast-track Notice & Takedown channel for rights holders"
+labels: ["compliance"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        本项目尊重全部第三方知识产权与商标权益，不托管任何厂商固件二进制或商业资产。
+        如版权方、商标权人或监管机构认为本仓库内特定路径或文案存在侵权或合规瑕疵，请填写以下信息，核实后将在第一时间移除或调整。
+
+        This independent research repository hosts no OEM firmware binaries or commercial assets. Rights holders or legal counsel may report any specific file or text here for prompt review and removal.
+
+  - type: input
+    id: rights_holder
+    attributes:
+      label: "权利人 / 代表机构（Rights Holder / Organization）"
+    validations:
+      required: true
+
+  - type: textarea
+    id: target_paths
+    attributes:
+      label: "涉及的具体文件路径或行号（Exact File Paths / Lines）"
+      placeholder: "例如：README.md L10-L20 或具体文件路径"
+    validations:
+      required: true
+
+  - type: textarea
+    id: basis
+    attributes:
+      label: "权属依据与处理诉求（Basis of Claim & Requested Action）"
+    validations:
+      required: true

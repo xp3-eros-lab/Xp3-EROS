@@ -1,0 +1,98 @@
+{
+  "firmware_id": "xpro3-200",
+  "proofs": [
+    {
+      "source": {
+        "dat_offset": 2490996,
+        "size": 3276800,
+        "compression": "method4",
+        "decoded_size": 7530776,
+        "sha256": "c45dbd72ba3f2733c73713ae301fb0ac3c359df14d5cae5c0d94cfe6bb154f23"
+      },
+      "offset": 5385196,
+      "size": 40,
+      "sha256": "d7644b4ea00e18d69bc29907471978ba482df57195d9c7e646fd8bf122a5ff8b"
+    },
+    {
+      "source": {
+        "dat_offset": 131700,
+        "size": 262144,
+        "compression": "raw",
+        "decoded_size": 262144,
+        "sha256": "28174d37409f7eb900eeaf58b9f925f62c4a99dad878b2509ecc8fdfee5b9cb5"
+      },
+      "offset": 4464,
+      "size": 192,
+      "sha256": "17e626b3927e27a46e9e5240db5fc0398a73859a729329a311eafc17f50acb6c"
+    },
+    {
+      "source": {
+        "dat_offset": 131700,
+        "size": 262144,
+        "compression": "raw",
+        "decoded_size": 262144,
+        "sha256": "28174d37409f7eb900eeaf58b9f925f62c4a99dad878b2509ecc8fdfee5b9cb5"
+      },
+      "offset": 15740,
+      "size": 32,
+      "sha256": "25b579fad3d1dee70c644f0d748af6ddafece550602dd556ce3b5d940795f2c5"
+    },
+    {
+      "source": {
+        "dat_offset": 131700,
+        "size": 262144,
+        "compression": "raw",
+        "decoded_size": 262144,
+        "sha256": "28174d37409f7eb900eeaf58b9f925f62c4a99dad878b2509ecc8fdfee5b9cb5"
+      },
+      "offset": 15548,
+      "size": 192,
+      "sha256": "793e395bb3eb5cd615626da6862412e814344b63918b8bf49624cdc76631b776"
+    },
+    {
+      "source": {
+        "dat_offset": 131700,
+        "size": 262144,
+        "compression": "raw",
+        "decoded_size": 262144,
+        "sha256": "28174d37409f7eb900eeaf58b9f925f62c4a99dad878b2509ecc8fdfee5b9cb5"
+      },
+      "offset": 13984,
+      "size": 232,
+      "sha256": "d473e60c15b8a21ee036967cdf95b998df3f689b4c44534265569bab88ad1c48"
+    },
+    {
+      "source": {
+        "dat_offset": 131700,
+        "size": 262144,
+        "compression": "raw",
+        "decoded_size": 262144,
+        "sha256": "28174d37409f7eb900eeaf58b9f925f62c4a99dad878b2509ecc8fdfee5b9cb5"
+      },
+      "offset": 17376,
+      "size": 24,
+      "sha256": "d8481dd0090820dd4f3229d398311644a73fcda844a6c2035fc3b91f38bf7cf6"
+    },
+    {
+      "source": {
+        "dat_offset": 131700,
+        "size": 262144,
+        "compression": "raw",
+        "decoded_size": 262144,
+        "sha256": "28174d37409f7eb900eeaf58b9f925f62c4a99dad878b2509ecc8fdfee5b9cb5"
+      },
+      "offset": 38412,
+      "size": 28,
+      "sha256": "72d129ee9792644bc280024aec768a3dd59944e392b03046c4631711d7ce0145"
+    }
+  ],
+  "initialization": {
+    "kind": "stock_gpio",
+    "ports": [
+      {
+        "port": 14,
+        "proof": 6
+      }
+    ]
+  }
+}

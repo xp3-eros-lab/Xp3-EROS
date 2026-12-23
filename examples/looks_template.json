@@ -1,0 +1,17 @@
+[
+  {
+    "slug": "my-custom-look",
+    "name": "MY LOOK 1",
+    "cube": "inputs/luts/my_custom_look.cube",
+    "lines": [
+      "我的自定义胶片色调（GB2312 中文）",
+      "可按需说明适合光线与反差特征",
+      "建议自动白平衡或指定色温"
+    ],
+    "lines_en": [
+      "My custom 3D LUT film look",
+      "Describe light & contrast style",
+      "Tip: Auto WB or preferred K"
+    ]
+  }
+]

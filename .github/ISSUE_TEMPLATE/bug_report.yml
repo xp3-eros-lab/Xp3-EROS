@@ -1,0 +1,47 @@
+name: "Bug Report / 问题反馈（仅限 X-Pro3 v2.00）"
+description: "反馈代码缺陷或构建报错（严禁索取固件、严禁要求远程救砖）/ Report a code or build issue (NO firmware requests, NO remote unbricking)"
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **提交前必读 / Read Before Posting:**
+        > 本项目为纯无偿、按现状（AS IS）发布的独立开源研究项目。**严禁上传或索要 `FWUP0021.DAT`、`FFINIT.BIN`、`FFBOOT.BIN` 或商业 `.cube` 文件**；作者不提供远程协助、一对一救砖或保修担保。
+
+  - type: checkboxes
+    id: preflight
+    attributes:
+      label: "前置安全与合规核对（全部勾选方可提交）/ Mandatory Pre-Flight Checklist"
+      options:
+        - label: "已完整阅读 LEGAL.zh-CN.md / LEGAL.md 与 SAFETY.zh-CN.md / SAFETY.md，明确知晓变砖与失去官方保修风险均由本人承担。"
+          required: true
+        - label: "确认目标相机严格为 FUJIFILM X-Pro3 官方固件 v2.00（非 X-Pro2 / X-T3 / X-T4 或其他版本）。"
+          required: true
+        - label: "确认 SD 卡为 MBR 分区表 + FAT32（32 KB 簇，64 GB 等大卡须整卡格为 MBR+FAT32），严禁 exFAT / GPT。"
+          required: true
+        - label: "确认本 Issue 不包含也不索取任何原厂固件文件、预编译二进制包或商业 LUT。"
+          required: true
+        - label: "已理解本项目为无偿开源研究，不提供一对一远程救砖或商业售后支持。"
+          required: true
+
+  - type: dropdown
+    id: env
+    attributes:
+      label: "本地构建环境 / Host OS"
+      options:
+        - Windows 10/11
+        - macOS (Apple Silicon / Intel)
+        - Linux
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: "复现步骤与命令行输出 / Steps to Reproduce & Logs"
+      description: "请粘贴不含本机隐私路径的构建命令与日志（请自行脱敏本地用户名）。"
+      placeholder: |
+        1. python tools/xp3_build.py ...
+        2. 现象描述 / Observed behavior:
+    validations:
+      required: true
