@@ -154,7 +154,7 @@ GRAIN_HD_INV_BASE = 0x00DE6400        # 512 B u16[256] C-inf logit print-curve i
 GRAIN_HD_FWD_BASE = 0x00DE6600        # 1,024 B u8[1024] C-inf H&D print S-curve (D_neg -> Y_out)
 GRAIN_FINE_TILE_BASE = 0x00DE6A00     # 4,096 B s8[64*64] isotropic silver-halide tile
 GRAIN_COARSE_TILE_BASE = 0x00DE7A00   # 2,304 B s8[47*47] Gaussian emulsion clump tile (< 0x00DE8300)
-GRAIN_MAGIC = 0x47524E32              # 'GRN2'
+GRAIN_MAGIC = 0x47524E33              # 'GRN3' (Build #46 zero-grid infinite-period)
 LUT_SIZE_BYTES = 32_768               # 16*16*16 * 4 * uint16 LE (R, G, B, 0)
 HAL_MAGIC = 0x48414C39                # 'HAL9'
 SUBLCD_GLYPH_BASE = 0x0400            # Virtual ColorDotLCD glyph IDs 0x0401..0x0407
@@ -628,31 +628,24 @@ def build_grain_blob(grain_code_addr: int) -> tuple[bytes, int, bytes, bytes, by
     sig_c = np.clip(np.round(sig_c_f / float(np.max(sig_c_f)) * 255.0), 0, 255).astype(np.uint8)
     sig_f = np.clip(np.round(sig_f_f / float(np.max(sig_f_f)) * 255.0), 0, 255).astype(np.uint8)
 
-    def make_clump_tile(n: int, sigma: float, rng_seed: int) -> bytes:
-        rng = np.random.default_rng(rng_seed)
-        raw = rng.standard_normal((n, n))
-        fy = np.fft.fftfreq(n) * n
-        fx = np.fft.fftfreq(n) * n
-        ky = np.exp(-0.5 * (2.0 * math.pi * fy * sigma / n) ** 2)
-        kx = np.exp(-0.5 * (2.0 * math.pi * fx * sigma / n) ** 2)
-        filt = np.fft.ifft2(np.fft.fft2(raw) * (ky[:, None] * kx[None, :])).real
-        filt -= float(np.mean(filt))
-        std = float(np.std(filt))
-        if std > 1e-9:
-            filt = filt * (38.0 / std)
-        return np.clip(np.round(filt), -120, 120).astype(np.int8).tobytes()
+    rng_g = np.random.default_rng(20261226)
+    g_raw = rng_g.standard_normal(256)
+    g_raw -= float(np.mean(g_raw))
+    g_raw = g_raw * (42.0 / float(np.std(g_raw)))
+    fine_tile_bytes = np.clip(np.round(g_raw), -120, 120).astype(np.int8).tobytes()
 
-    fine_tile_bytes = make_clump_tile(64, 0.52, 20261226)
-    coarse_tile_bytes = make_clump_tile(47, 1.05, 20260417)
-    assert len(fine_tile_bytes) == 4096
-    assert len(coarse_tile_bytes) == 2209
+    t_sm = np.arange(256, dtype=np.float64) / 255.0
+    smooth_u8 = np.clip(np.round((t_sm * t_sm * (3.0 - 2.0 * t_sm)) * 255.0), 0, 255).astype(np.uint8)
+    coarse_tile_bytes = smooth_u8.tobytes()
+    assert len(fine_tile_bytes) == 256
+    assert len(coarse_tile_bytes) == 256
 
     modes_packed = struct.pack(
         "<4B4B4B4B",
-        42,  52, 0x00, 0,  # 1: FINE   (subtle 1px silver tooth)
-        84,  72, 0x03, 0,  # 2: CINE   (organic 2x2 clumps + subtle shadow dye cloud)
-        138, 92, 0x03, 0,  # 3: COARSE (classic 35mm shadow clumps)
-        205, 118, 0x05, 0, # 4: PUSH   (pushed ISO 3200 shadow texture)
+        56,  62, 0x00, 0,  # 1: FINE   (subtle 1px silver tooth)
+        112, 86, 0x03, 0,  # 2: CINE   (organic rotated clumps + subtle shadow dye cloud)
+        176, 110, 0x03, 0, # 3: COARSE (classic 35mm organic shadow clumps)
+        245, 140, 0x05, 0, # 4: PUSH   (pushed ISO 3200 shadow texture)
     )
     ctx_bytes = struct.pack(
         "<7I",

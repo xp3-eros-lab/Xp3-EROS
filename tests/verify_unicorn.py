@@ -3489,6 +3489,38 @@ def main() -> None:
             hi_stds.append(std_hi)
         assert sh_stds[0] < sh_stds[1] < sh_stds[2] < sh_stds[3]
 
+        # Zero-grid check: NO 2x2 brick jump & NO periodic tile repeat
+        tm_g, arr_g, _ = run_grain_case(3)
+        yg_p = arr_g[40:80, :, :2].reshape(40, W_GR).astype(np.float64) - 48.0
+        dx_e = float(np.mean(np.abs(yg_p[:, 0::2] - yg_p[:, 1::2])))
+        dx_o = float(np.mean(np.abs(yg_p[:, 1:-1:2] - yg_p[:, 2::2])))
+        dy_e = float(np.mean(np.abs(yg_p[0::2, :] - yg_p[1::2, :])))
+        dy_o = float(np.mean(np.abs(yg_p[1:-1:2, :] - yg_p[2::2, :])))
+        assert 0.85 <= dx_o / dx_e <= 1.15 and 0.85 <= dy_o / dy_e <= 1.15
+        base_sq = np.zeros((256, 128, 4), dtype=np.uint8)
+        base_sq[:, :, :2] = 48
+        base_sq[:, :, 2:] = 128
+        mu_gr.mem_write(gr_last_addr, struct.pack("<I", 0))
+        mu_gr.mem_write(gr_ycc, base_sq.tobytes())
+        mu_gr.mem_write(gr_ydesc, struct.pack("<6I", 0x11223344, gr_ycc, 0, 512, 512, 256))
+        mu_gr.mem_write(STATE_BASE + 0x138, bytes([0, 0, 3]))
+        mu_gr.reg_write(UC_ARM_REG_R5, gr_cap)
+        mu_gr.reg_write(UC_ARM_REG_R6, gr_ydesc)
+        mu_gr.reg_write(UC_ARM_REG_R8, gr_pdesc)
+        mu_gr.reg_write(UC_ARM_REG_FP, 0x03FF7800)
+        mu_gr.reg_write(UC_ARM_REG_SP, STACK_TOP)
+        mu_gr.emu_start(0x02023AA8, 0x02023AAC, count=120_000_000)
+        sq_out = np.frombuffer(bytes(mu_gr.mem_read(gr_ycc, 256 * 512)), dtype=np.uint8).reshape(256, 128, 4)
+        ysq = sq_out[:, :, :2].reshape(256, 256).astype(np.float64)
+        ysq -= ysq.mean()
+        fq = np.fft.rfft2(ysq)
+        ac = np.fft.irfft2(fq * np.conj(fq))
+        ac /= max(float(ac[0, 0]), 1e-9)
+        yy, xx = np.ogrid[:256, :256]
+        r_ac = np.sqrt(np.minimum(yy, 256 - yy) ** 2 + np.minimum(xx, 256 - xx) ** 2)
+        max_ac = float(np.max(np.abs(ac[(r_ac >= 12) & (r_ac < 160)])))
+        assert max_ac < 0.08, f"Periodic tile repeat detected: {max_ac:.4f}"
+
         _, shot_a, _ = run_grain_case(2)
         _, shot_b, _ = run_grain_case(2)
         assert not np.array_equal(shot_a[40:80, :, :2], shot_b[40:80, :, :2])
