@@ -17,6 +17,8 @@
 > 5. **"AS IS" · ZERO LIABILITY · NO SUPPORT:** **Source-available** build tools & documentation **only** — contains **zero** `FWUP0021.DAT`, prebuilt `FFINIT.BIN`/`FFBOOT.BIN`, keys, proprietary fonts/icons, or commercial `.cube` LUTs. Provided **"AS IS"** with zero warranties, zero liability, and no remote unbricking or maintenance obligation. **Never use on paid or irreplaceable shoots.**
 >
 > **Downloading, cloning, building, or running this repository constitutes acceptance of all terms above plus [LEGAL.zh-CN.md](LEGAL.zh-CN.md) and [LEGAL.md](LEGAL.md).**
+>
+> **Official Free Source Notice:** The **only** official repository is **`https://github.com/xp3-eros-lab/Xp3-EROS`** (free, source-available). Any paid firmware pack, preloaded SD card, or rebranded listing claiming to be "exclusive self-developed" is **unauthorized resale/plagiarism** — do not pay for it.
 
 ---
 
@@ -65,17 +67,18 @@ Please inspect the language fallback logic and UTF-16LE string tables in tools/x
 
 ---
 
-## Key Features (Build #40 · 9 Modules)
+## Key Features (Build #45 · 10 Modules)
 
 - **1. 7 Original 12-bit 3D LUTs & Trademark-Free Sub-LCD Boxes**: Natively integrated across Live View, I.Q. / Fn / Q menus, JPEG capture, and in-camera RAW conversion, with bilingual descriptions, custom EXIF tags, trademark-free `176×176` 4bpp Sub-LCD art, isolation from Movie/BKT and `$BACKUP`, plus `--extra-luts-json` custom `.cube` mounting.
 - **2. Independent 5-Aspect Expansion (`3:2` / `16:9` / `1:1` / `4:3` / `65:24`)**: Preserves native `16:9`, unlocks `4:3 (23M)`, and adds `65:24 (14M)` panoramic framing; synchronized EVF / LCD / OVF BrightFrame / ERF guides, calibrated 4:3 AF boxes, and JPEG crops protected by pure-RAM shadow locks (zero NVRAM pollution).
-- **3. Physical Red Halation v3**: 16-bit linear TIR/DIR highlight red bloom without yellow cast, enabled on `EROS T800` and `SOLAR 800` with contrast gating and automatic RAW-conversion skip.
-- **4. 35mm Photochemical Light Leak**: 6 physical morphologies × 4 optical palettes with plain-language bilingual I.Q. menus, deterministic per-shot seeding across preview and main JPEGs, automatic aspect-mask clipping, and `.RAF` left untouched.
-- **5. 7 Optical Date & Film Stamps**: 7 trademark-free data-back styles, auto-adapting to horizontal/vertical orientation, aspect ratios, and the full 20-entry film-name table.
-- **6. Portrait Beauty, Face-Box Slim & CCD Slim**: 4 pure-RAM offline modes (`SKIN SOFT` / `SKIN GLOW` / `FACE SLIM` / `CCD SLIM`) using transient face rectangles only — zero biometrics extracted, stored, or sent.
-- **7. Optional Slot-Linked IQ Recipes (Default OFF)**: Leaves stock parameters untouched unless opted in via `--recipe-mode 1|2` or `XP3RCP.BIN` (12-way WB Shift auto-recall with full `C1..C7` isolation).
-- **8. Lower Power Drain & Higher Efficiency (34× Faster Guard)**: Steady-state LUT integrity self-healing reduced from ~`49,000` to **`1,431` ARM instructions (34× faster)**; default lean builds perform **0 background SD write I/O** to eliminate log-write battery drain, plus anti-spin-trap hardening on boot and playback paths.
-- **9. Multi-Language Architecture & 21-Test Regression Suite (Hardware Testing Scope)**: **All physical on-camera hardware development and testing were conducted on Simplified Chinese UI (`FONT_GB.FDL`)**. Non-Simplified-Chinese UI languages (English / LATIN, Traditional Chinese / BIG5, Japanese / JIS, etc.) automatically fall back to pure-ASCII English strings, clear `FONT_BIG5.FDL` RAM with build-time zero-overlap assertions, and pass **Unicorn ARM + MMU Test #21**, but **have not yet been individually verified on physical cameras set to those UI languages**. Users on other languages can use the automatic ASCII English fallback or follow Prompt #4 above to customize menu strings during local build and verify via `verify_unicorn.py`.
+- **3. Physical Red Halation v3 + 4-Mode I.Q. Switch (Build #41)**: 16-bit linear TIR/DIR highlight red bloom without yellow cast, controlled via **`HALATION` (`AUTO / OFF / WEAK / STRONG`)** in `I.Q.` — `AUTO` enables standard halation on `EROS T800` / `SOLAR 800` (Slot 1/2); `WEAK` / `STRONG` apply across all stock and custom films, automatically skipping in-camera RAW conversion.
+- **4. Threshold-Free Density-Space Silver Grain (Builds #42–#45, New)**: Inspired by the physical density model of [`spektrafilm`](https://github.com/andreavolpato/spektrafilm), perturbs negative **optical density (`D_neg`)** via two overlapping Poisson-Binomial sublayers (fast coarse shadow clumps + slow fine mid/highlight crystals) mapped back through a smooth **H&D S-curve** — **zero hard luminance thresholds or seam rings**. Uses incommensurate `64×64` + `47×47` isotropic tiles (`6,016 px` period, unique per-shot seed). Controlled via **`SILVER GRAIN` (`OFF / FINE / CINE / COARSE / PUSH`)** in `I.Q.`, **automatically disabling stock Grain Effect (and guarding recipe recalls) while active, and restoring it when set back to `OFF`**. Runs after halation/light leak and before date stamp.
+- **5. 35mm Photochemical Light Leak**: 6 physical morphologies × 4 optical palettes with plain-language bilingual I.Q. menus, deterministic per-shot seeding across preview and main JPEGs, automatic aspect-mask clipping, and `.RAF` left untouched.
+- **6. 7 Optical Date & Film Stamps**: 7 trademark-free data-back styles, auto-adapting to horizontal/vertical orientation, aspect ratios, and the full 20-entry film-name table.
+- **7. Portrait Beauty, Face-Box Slim & CCD Slim**: 4 pure-RAM offline modes (`SKIN SOFT` / `SKIN GLOW` / `FACE SLIM` / `CCD SLIM`) using transient face rectangles only — zero biometrics extracted, stored, or sent.
+- **8. Optional Slot-Linked IQ Recipes (Default OFF)**: Leaves stock parameters untouched unless opted in via `--recipe-mode 1|2` or `XP3RCP.BIN` (12-way WB Shift auto-recall with full `C1..C7` isolation).
+- **9. Lower Power Drain & Higher Efficiency (34× Faster Guard)**: Steady-state LUT integrity self-healing reduced from ~`49,000` to **`1,431` ARM instructions (34× faster)**; default lean builds perform **0 background SD write I/O** to eliminate log-write battery drain, plus anti-spin-trap hardening on boot and playback paths.
+- **10. Multi-Language Architecture & 23-Test Regression Suite (Hardware Testing Scope)**: **All physical on-camera hardware development and testing were conducted on Simplified Chinese UI (`FONT_GB.FDL`)**. Non-Simplified-Chinese UI languages (English / LATIN, Traditional Chinese / BIG5, Japanese / JIS, etc.) automatically fall back to pure-ASCII English strings, clear `FONT_BIG5.FDL` RAM with build-time zero-overlap assertions, and pass **Unicorn ARM + MMU Tests #21–#23**, but **have not yet been individually verified on physical cameras set to those UI languages**. Users on other languages can use the automatic ASCII English fallback or follow Prompt #4 above to customize menu strings during local build and verify via `verify_unicorn.py`.
 
 ---
 

@@ -83,6 +83,8 @@ OVERLAY_CAVE_START = 0x03F61740   # Build #35: verified 18,012 B zero-filled RWX
 OVERLAY_CAVE_END = 0x03F65D9C
 OVERLAY_CAVE2_START = 0x03C05380  # Build #37: verified 3,200 B zero-filled RWX cave at JPEG Overlay end (0 u32/movw refs)
 OVERLAY_CAVE2_END = 0x03C06000
+OVERLAY_CAVE3_START = 0x03DED510  # Build #42: verified 2,800 B zero-filled RWX cave (0 u32/movw/B/BL refs)
+OVERLAY_CAVE3_END = 0x03DEE000
 
 # Build #40: Entire CFW RAM pool relocated to proven-zero/zero-reference RWX gap 0x00D8A000..0x00E20000
 # (600 KiB, with 0x400 guard bands from Sec3 BSS end 0x00D89C00 and Sec4 start 0x00E20400;
@@ -105,8 +107,11 @@ LEAK_TEXT_ZH_BASE = 0x00DAB200        # 32x 32 B UTF-16LE GB2312 Chinese labels 
 LEAK_TEXT_EN_BASE = 0x00DAB600        # 32x 32 B UTF-16LE English fallback labels (Leak + Stamp + Beauty -> 0x00DABA00)
 MENU_BEAUTY_BASE = 0x00DABA00         # Generic I.Q. -> Portrait Beauty & Slim menu (id=0x0416, subprop=0x0611, 5 rows)
 BEAUTY_CTX_BASE = 0x00DABC00          # 28 B BeautyCtx struct (< BEAUTY_DESC_ZH_BASE)
-BEAUTY_DESC_ZH_BASE = 0x00DABD00      # 8x 64 B UTF-16LE GB2312 explained submenu rows (0xFA000241..4F -> 0x00DABF00)
-BEAUTY_DESC_EN_BASE = 0x00DABF00      # 8x 64 B UTF-16LE English explained submenu rows (< PANO6524_VIEWPORT_TABLE_BASE)
+BEAUTY_DESC_ZH_BASE = 0x00DABD00      # 12x 64 B UTF-16LE GB2312 explained submenu rows (0xFA000241..57 -> 0x00DAC000)
+BEAUTY_DESC_EN_BASE = 0x00DAC000      # 12x 64 B UTF-16LE English explained submenu rows (-> 0x00DAC300)
+MENU_HAL_BASE = 0x00DAC300            # Build #41: Generic I.Q. -> Halation control menu (id=0x0417, subprop=0x04DF, 4 rows)
+HAL_CTX_WEAK_BASE = 0x00DAC500        # Build #41: 36 B HalCtx for Mode 2 (Weak subtle red halation on all presets)
+HAL_CTX_STRONG_BASE = 0x00DAC540      # Build #41: 36 B HalCtx for Mode 3 (Strong red halation on all presets < 0x00DAC800)
 BEAUTY_MAGIC = 0x42545931             # 'BTY1'
 PANO6524_VIEWPORT_TABLE_BASE = 0x00DAC800 # 16x 56 B (896 B) 65:24 LiveView/EVF/LCD/ERF viewport table
 ERF_VG_EXT_BASE = 0x00DACC00          # 3x2x 32 B (192 B) REC_VG_LIB ERF 4:3 & 65:24 small-window viewport table
@@ -139,6 +144,17 @@ MENU_000F_EXT_BASE = 0x00DE4000       # Extended Fn/Quick Film Simulation (menu 
 MENU_012F_EXT_BASE = 0x00DE4500       # Extended I.Q. -> Film Simulation submenu (tid 0x012F, sub_prop 0x03D4; uses <= 0x470)
 MENU_0050_EXT_BASE = 0x00DE4A00       # Extended I.Q. Menu (menu 0x0050, 26 rows; uses <= 0x630 -> ends <= 0x00DE5200)
 MENU_007E_EXT_BASE = 0x00DE5200       # Extended Q-Menu Film Simulation (0x013BCEE0, sub_prop 0x03D4; uses <= 0x5C0 -> ends <= 0x00DE5800)
+MENU_GRAIN_BASE = 0x00DE5800          # Build #42: Generic I.Q. -> Silver Grain menu (id=0x0418, subprop=0x04D7, 5 rows)
+GRAIN_TEXT_ZH_BASE = 0x00DE5A00       # 8x 32 B UTF-16LE GB2312 short labels (0xFA000301..0xFA00030B)
+GRAIN_TEXT_EN_BASE = 0x00DE5B00       # 8x 32 B UTF-16LE English short labels
+GRAIN_DESC_ZH_BASE = 0x00DE5C00       # 8x 64 B UTF-16LE GB2312 explained popup rows (0xFA000341..0xFA000349)
+GRAIN_DESC_EN_BASE = 0x00DE5E00       # 8x 64 B UTF-16LE English explained popup rows
+GRAIN_CTX_BASE = 0x00DE6000           # Build #43: 556 B GrainCtx ('GRN2', seq, ptrs, last_touched, sig_c[256], sig_f[256], modes[4])
+GRAIN_HD_INV_BASE = 0x00DE6400        # 512 B u16[256] C-inf logit print-curve inverse (Y -> D_neg in 0..1023)
+GRAIN_HD_FWD_BASE = 0x00DE6600        # 1,024 B u8[1024] C-inf H&D print S-curve (D_neg -> Y_out)
+GRAIN_FINE_TILE_BASE = 0x00DE6A00     # 4,096 B s8[64*64] isotropic silver-halide tile
+GRAIN_COARSE_TILE_BASE = 0x00DE7A00   # 2,304 B s8[47*47] Gaussian emulsion clump tile (< 0x00DE8300)
+GRAIN_MAGIC = 0x47524E32              # 'GRN2'
 LUT_SIZE_BYTES = 32_768               # 16*16*16 * 4 * uint16 LE (R, G, B, 0)
 HAL_MAGIC = 0x48414C39                # 'HAL9'
 SUBLCD_GLYPH_BASE = 0x0400            # Virtual ColorDotLCD glyph IDs 0x0401..0x0407
@@ -579,6 +595,77 @@ def _compile_thumb2_c(
 
         subprocess.run([zig_exe, "objcopy", "-O", "binary", str(elf_path), str(bin_path)], check=True)
         return bin_path.read_bytes(), entry_addr
+
+
+def build_grain_blob(grain_code_addr: int) -> tuple[bytes, int, bytes, bytes, bytes, bytes, bytes]:
+    """Compile src/grain/xpro3_grain.c (threshold-free density-space) & bake H&D + sublayer curves + tiles."""
+    code_bytes, entry_addr = _compile_thumb2_c(
+        ROOT / "src" / "grain" / "xpro3_grain.c",
+        "xpro3_grain_ycc422",
+        "-Os",
+        f"  . = {grain_code_addr:#x};\n  .text : {{ *(.text.entry) *(.text*) *(.rodata*) }}",
+    )
+    assert isinstance(code_bytes, bytes)
+
+    k = 6.2
+    def _sig(x):
+        return 1.0 / (1.0 + np.exp(-x))
+
+    s0, s1 = _sig(-0.5 * k), _sig(0.5 * k)
+    u_lo, u_hi = -0.25, 1.25
+    u_grid = np.linspace(u_lo, u_hi, 1024, dtype=np.float64)
+    hd_fwd = np.clip(np.round(((_sig(k * (u_grid - 0.5)) - s0) / (s1 - s0)) * 255.0), 0, 255).astype(np.uint8)
+
+    y_norm = np.linspace(0.0, 1.0, 256, dtype=np.float64)
+    p_sig = np.clip(s0 + y_norm * (s1 - s0), 1e-6, 1.0 - 1e-6)
+    u_inv = 0.5 + np.log(p_sig / (1.0 - p_sig)) / k
+    hd_inv = np.clip(np.round((u_inv - u_lo) / (u_hi - u_lo) * 1023.0), 0, 1023).astype("<u2")
+
+    dc = _sig(5.6 * (u_inv - 0.16))
+    df = _sig(4.8 * (u_inv - 0.44))
+    sig_c_f = np.sqrt(np.clip(dc * (1.0 - 0.95 * dc), 0.0, 1.0)) * _sig(-6.0 * (u_inv - 0.44))
+    sig_f_f = np.sqrt(np.clip(df * (1.0 - 0.95 * df), 0.0, 1.0)) * _sig(-4.8 * (u_inv - 0.62))
+    sig_c = np.clip(np.round(sig_c_f / float(np.max(sig_c_f)) * 255.0), 0, 255).astype(np.uint8)
+    sig_f = np.clip(np.round(sig_f_f / float(np.max(sig_f_f)) * 255.0), 0, 255).astype(np.uint8)
+
+    def make_clump_tile(n: int, sigma: float, rng_seed: int) -> bytes:
+        rng = np.random.default_rng(rng_seed)
+        raw = rng.standard_normal((n, n))
+        fy = np.fft.fftfreq(n) * n
+        fx = np.fft.fftfreq(n) * n
+        ky = np.exp(-0.5 * (2.0 * math.pi * fy * sigma / n) ** 2)
+        kx = np.exp(-0.5 * (2.0 * math.pi * fx * sigma / n) ** 2)
+        filt = np.fft.ifft2(np.fft.fft2(raw) * (ky[:, None] * kx[None, :])).real
+        filt -= float(np.mean(filt))
+        std = float(np.std(filt))
+        if std > 1e-9:
+            filt = filt * (38.0 / std)
+        return np.clip(np.round(filt), -120, 120).astype(np.int8).tobytes()
+
+    fine_tile_bytes = make_clump_tile(64, 0.52, 20261226)
+    coarse_tile_bytes = make_clump_tile(47, 1.05, 20260417)
+    assert len(fine_tile_bytes) == 4096
+    assert len(coarse_tile_bytes) == 2209
+
+    modes_packed = struct.pack(
+        "<4B4B4B4B",
+        42,  52, 0x00, 0,  # 1: FINE   (subtle 1px silver tooth)
+        84,  72, 0x03, 0,  # 2: CINE   (organic 2x2 clumps + subtle shadow dye cloud)
+        138, 92, 0x03, 0,  # 3: COARSE (classic 35mm shadow clumps)
+        205, 118, 0x05, 0, # 4: PUSH   (pushed ISO 3200 shadow texture)
+    )
+    ctx_bytes = struct.pack(
+        "<7I",
+        GRAIN_MAGIC,
+        0,
+        GRAIN_FINE_TILE_BASE,
+        GRAIN_COARSE_TILE_BASE,
+        0,
+        GRAIN_HD_INV_BASE,
+        GRAIN_HD_FWD_BASE,
+    ) + sig_c.tobytes() + sig_f.tobytes() + modes_packed
+    assert len(ctx_bytes) == 556
+    return code_bytes, entry_addr, ctx_bytes, hd_inv.tobytes(), hd_fwd.tobytes(), fine_tile_bytes, coarse_tile_bytes
 
 
 def build_halation_overlay_blob(hal_code_addr: int) -> tuple[bytes, int, int, int]:
@@ -1028,11 +1115,12 @@ def build_cfw_image(
         ("HAL_SCRATCH", HAL_SCRATCH_BASE, HAL_SCRATCH_BASE + 0x13000),
         ("DIAL_ICON_STORE", DIAL_ICON_STORE_BASE, DIAL_ICON_STORE_BASE + DIAL_ICON_MAX_BYTES),
         ("ASPECT_TABLES_AND_MENUS", MEM_ALLOC_EXT_BASE, LEAK_TEXT_ZH_BASE),
-        ("RW_UI_TEXT_AND_BEAUTY", LEAK_TEXT_ZH_BASE, BEAUTY_DESC_EN_BASE + 0x200),
+        ("RW_UI_TEXT_AND_BEAUTY", LEAK_TEXT_ZH_BASE, HAL_CTX_STRONG_BASE + 0x40),
         ("PANO6524_ERF_AF_TABLES", PANO6524_VIEWPORT_TABLE_BASE, RECIPE_STORE_BASE),
         ("RECIPE_LEAK_STAMP_AREA", RECIPE_STORE_BASE, STATE_BASE),
         ("STATE_TO_LUT_STORE", STATE_BASE, LUT_STORE_BASE + LUT_SIZE_BYTES),
         ("MENU_EXT_REGION", MENU_000F_EXT_BASE, MENU_007E_EXT_BASE + 0x600),
+        ("GRAIN_REGION", MENU_GRAIN_BASE, GRAIN_COARSE_TILE_BASE + 0x900),
     ]
     verify_zero_ram_overlap(stock_ffboot, cfw_ram_regions)
 
@@ -1043,6 +1131,7 @@ def build_cfw_image(
         ("Seg1_R-X_cave2", SEG1_CAVE2_START, SEG1_CAVE2_END),
         ("Overlay_RWX_cave", OVERLAY_CAVE_START, OVERLAY_CAVE_END),
         ("Overlay_RWX_cave2", OVERLAY_CAVE2_START, OVERLAY_CAVE2_END),
+        ("Overlay_RWX_cave3", OVERLAY_CAVE3_START, OVERLAY_CAVE3_END),
         ("CFW_RAM_POOL", CFW_RAM_POOL_START, CFW_RAM_POOL_END),
     ):
         if any(buf[lo:hi]):
@@ -1211,6 +1300,8 @@ def build_cfw_image(
         "关", "斜体石英", "微光点阵", "纤细石英", "日期时间", "双行胶卷", "复古 CCD", "暗房印记",
         "人像美颜",
         "关", "自然柔肤", "水光柔焦", "美颜瘦脸", "复古瘦身",
+        "光晕效果",
+        "自动", "关", "弱", "强",
     )
     leak_labels_en = (
         "LIGHT LEAK", "LEAK STYLE",
@@ -1220,7 +1311,10 @@ def build_cfw_image(
         "OFF", "QUARTZ SLANT", "MICRO DOT", "SLIM QUARTZ", "DATE + TIME", "DATE + FILM", "RETRO CCD", "DARKROOM",
         "PORTRAIT",
         "OFF", "SKIN SOFT", "SKIN GLOW", "FACE SLIM", "CCD SLIM",
+        "HALATION",
+        "AUTO", "OFF", "WEAK", "STRONG",
     )
+    assert len(leak_labels_zh) == len(leak_labels_en) <= 32
     for ti, (zh_s, en_s) in enumerate(zip(leak_labels_zh, leak_labels_en)):
         zh_s.encode("gb2312")  # Enforce strict GB2312-80 compatibility with X-Pro3 FONT_GB.FDL
         za = LEAK_TEXT_ZH_BASE + ti * 32
@@ -1239,6 +1333,10 @@ def build_cfw_image(
         "轻漏光  70%概率高频触发",
         "浓漏光  35%概率随机触发",
         "浓漏光  100%每张必出",
+        "自动  仅Slot1/2预设开启",
+        "关  全部胶片强制关闭",
+        "弱  全胶片细腻红光晕",
+        "强  全胶片电影强红晕",
     )
     beauty_desc_en = (
         "SKIN SOFT - Smooth+Bright",
@@ -1249,7 +1347,12 @@ def build_cfw_image(
         "SUBTLE - 70% High Chance",
         "STRONG - 35% Random Chance",
         "STRONG - 100% Every Shot",
+        "AUTO - Slot 1/2 Only",
+        "OFF - Force Off All",
+        "WEAK - Subtle Red All",
+        "STRONG - Bold Red All",
     )
+    assert len(beauty_desc_zh) == len(beauty_desc_en) == 12
     for di, (zh_d, en_d) in enumerate(zip(beauty_desc_zh, beauty_desc_en)):
         zh_d.encode("gb2312")  # Enforce strict GB2312-80 compatibility with FONT_GB.FDL
         zda = BEAUTY_DESC_ZH_BASE + di * 64
@@ -1313,6 +1416,64 @@ def build_cfw_image(
         ],
     ) <= BEAUTY_CTX_BASE
 
+    assert build_generic_iq_submenu(
+        MENU_HAL_BASE,
+        0x0417,
+        0x04DF,      # Build #41: Dead prop slot (0 stock menus, 0 runtime callers, zero post-shot reset!)
+        0x013CE6A0,
+        [
+            (0, 0xFA000237, 0xFA000251),   # 自动
+            (1, 0xFA000239, 0xFA000253),   # 关
+            (2, 0xFA00023B, 0xFA000255),   # 弱
+            (3, 0xFA00023D, 0xFA000257),   # 强
+        ],
+    ) <= HAL_CTX_WEAK_BASE
+
+    # Build #42-#45: Threshold-Free Density-Space Silver-Halide Grain (0xFA0003xx) & submenu
+    grain_labels_zh = ("银盐颗粒", "关", "细柔", "电影", "粗粒", "重度")
+    grain_labels_en = ("SILVER GRAIN", "OFF", "FINE", "CINE", "COARSE", "PUSH")
+    for ti, (zh_s, en_s) in enumerate(zip(grain_labels_zh, grain_labels_en)):
+        zh_s.encode("gb2312")
+        za = GRAIN_TEXT_ZH_BASE + ti * 32
+        ea = GRAIN_TEXT_EN_BASE + ti * 32
+        buf[za : za + 32] = (zh_s.encode("utf-16-le") + b"\x00\x00").ljust(32, b"\x00")[:32]
+        buf[ea : ea + 32] = (en_s.encode("utf-16-le") + b"\x00\x00").ljust(32, b"\x00")[:32]
+
+    grain_desc_zh = (
+        "关  恢复原厂颗粒",
+        "细柔  细腻齿感(关原厂)",
+        "电影  夜间团簇(关原厂)",
+        "粗粒  复古颗粒(关原厂)",
+        "重度  逼冲强粒(关原厂)",
+    )
+    grain_desc_en = (
+        "OFF - Restore Stock",
+        "FINE (Stock OFF)",
+        "CINE (Stock OFF)",
+        "COARSE (Stock OFF)",
+        "PUSH (Stock OFF)",
+    )
+    for di, (zh_d, en_d) in enumerate(zip(grain_desc_zh, grain_desc_en)):
+        zh_d.encode("gb2312")
+        zda = GRAIN_DESC_ZH_BASE + di * 64
+        eda = GRAIN_DESC_EN_BASE + di * 64
+        buf[zda : zda + 64] = (zh_d.encode("utf-16-le") + b"\x00\x00").ljust(64, b"\x00")[:64]
+        buf[eda : eda + 64] = (en_d.encode("utf-16-le") + b"\x00\x00").ljust(64, b"\x00")[:64]
+
+    assert build_generic_iq_submenu(
+        MENU_GRAIN_BASE,
+        0x0418,
+        0x04D7,      # Dead prop slot (UI_SETP_MF_ASSIST_STD_MOVIE, 3 table-only hits, 0 callers!)
+        0x013CE6A0,
+        [
+            (0, 0xFA000303, 0xFA000341),   # 关
+            (1, 0xFA000305, 0xFA000343),   # 细柔
+            (2, 0xFA000307, 0xFA000345),   # 电影
+            (3, 0xFA000309, 0xFA000347),   # 粗粒
+            (4, 0xFA00030B, 0xFA000349),   # 重度
+        ],
+    ) <= GRAIN_TEXT_ZH_BASE
+
     assert clone_and_extend_film_menu(0x013A7D40, MENU_000F_EXT_BASE, 5, "text_only") <= MENU_012F_EXT_BASE
     assert clone_and_extend_film_menu(0x013CD540, MENU_012F_EXT_BASE, 5, "canister_text") <= MENU_0050_EXT_BASE
     assert clone_parent_menu_patch(
@@ -1320,8 +1481,10 @@ def build_cfw_image(
         MENU_0050_EXT_BASE,
         0,
         0,
-        insert_after_row=5,  # Right below Grain Effect (row 5, 颗粒效果) -> 26 rows = 4 I.Q. pages!
+        insert_after_row=5,  # Right below Grain Effect (row 5, 颗粒效果) -> 28 rows = 4 I.Q. pages!
         extra_rows=[
+            (0x0089, MENU_HAL_BASE, 0xFA000235),     # Build #41: 0x0089 has 0 stock menu & 0 Overlay cmp hits!
+            (0x00CF, MENU_GRAIN_BASE, 0xFA000301),   # Build #42+: 0x00CF has 0 stock menu & 0 Overlay cmp hits!
             (0x00E9, MENU_LEAK_MODE_BASE, 0xFA000201),
             (0x00EA, MENU_LEAK_STYLE_BASE, 0xFA000203),
             (0x00ED, MENU_STAMP_BASE, 0xFA000217),
@@ -1908,10 +2071,16 @@ def build_cfw_image(
         movw r12, #0x07D0
         cmp r0, r12
         beq xlate_leak_style
+        movw r12, #0x04DF
+        cmp r0, r12
+        beq xlate_leak_style
         movw r12, #0x04DB
         cmp r0, r12
         beq xlate_stamp_mode
         movw r12, #0x0611
+        cmp r0, r12
+        beq xlate_leak_mode
+        movw r12, #0x04D7
         cmp r0, r12
         beq xlate_leak_mode
         movw r12, #0x03D4
@@ -2027,11 +2196,27 @@ def build_cfw_image(
         movw r12, #0x0611
         cmp r0, r12
         beq set_beauty_mode
+        movw r12, #0x04DF
+        cmp r0, r12
+        beq set_hal_mode
+        movw r12, #0x04D7
+        cmp r0, r12
+        beq set_grain_mode
         cmp r0, #0x00C4
         bne spset_check_film
         push {{r4, r5, r6, r7, fp, lr}}
         bl 0x{symbols['seg0_invalidate_bank_state']:08X}
         b 0x{HOOK_SUBPROP_SET + 4:08X}
+    set_grain_mode:
+        ldr pc, [pc, #-4]
+        .word 0x00000000
+    set_hal_mode:
+        cmp r1, #3
+        movhi r1, #0
+        ldr r12, =0x{STATE_BASE:08X}
+        strb r1, [r12, #0x139]
+        mov r0, #1
+        bx lr
     set_beauty_mode:
         cmp r1, #4
         movhi r1, #0
@@ -2122,6 +2307,10 @@ def build_cfw_image(
         seg0_pc,
     )
     buf[seg0_pc : seg0_pc + len(code_spset)] = code_spset
+    _ldr_pc_pat = struct.pack("<II", 0xE51FF004, 0x00000000)
+    _idx_g = code_spset.find(_ldr_pc_pat)
+    assert _idx_g >= 0, "Missing set_grain_mode trampoline placeholder"
+    grain_tramp_addr = seg0_pc + _idx_g + 4
     seg0_pc = (seg0_pc + len(code_spset) + 3) & ~3
 
     # cfw_apply_slot_recipe(r0=slot): applies preset IQ parameters via 0x00FB2988 during outer 0x00FB061C..0x00FB04DC batch.
@@ -2346,6 +2535,9 @@ def build_cfw_image(
     rcp_tex_loop:
         ldrh r0, [r9], #2
         ldrb r1, [r8, r10]
+        cmp r10, #0
+        ldreq r12, rcp_grain_guard_ptr
+        blxeq r12
         mov r2, #0
         mov r3, r6
         bl 0x00FB2988
@@ -2414,6 +2606,8 @@ def build_cfw_image(
     .balign 2
     rcp_tex_sps:
         .hword 0x00CA, 0x00CB, 0x036C, 0x00CD, 0x00CE, 0x03FC, 0x03FE, 0x03F6, 0x03F8, 0x036A
+    rcp_grain_guard_ptr:
+        .word 0xDEADBEEF
     .balign 4
     rcp_wb_shift_r_off:
         .byte 3, 8, 9, 10, 11, 12, 13, 14, 7, 4, 5, 6
@@ -2424,6 +2618,9 @@ def build_cfw_image(
         seg0_pc,
     )
     buf[seg0_pc : seg0_pc + len(code_rcp)] = code_rcp
+    _rcp_guard_idx = code_rcp.find(struct.pack("<I", 0xDEADBEEF))
+    assert _rcp_guard_idx >= 0, "Missing rcp_grain_guard_ptr placeholder"
+    rcp_grain_guard_patch_addr = seg0_pc + _rcp_guard_idx
     seg0_pc = (seg0_pc + len(code_rcp) + 3) & ~3
 
     # hook_subprop_notify: hooked at 0x00FFE92C (`cmp r0, #1`)
@@ -2731,8 +2928,16 @@ def build_cfw_image(
         beq do_vprop_read
         movw r12, #0x0611
         cmp r0, r12
+        movweq r1, #0x138
+        beq do_vprop_read
+        movw r12, #0x04DF
+        cmp r0, r12
+        movweq r1, #0x139
+        beq do_vprop_read
+        movw r12, #0x04D7
+        cmp r0, r12
         bne stock_vprop_get
-        movw r1, #0x138
+        movw r1, #0x13A
     do_vprop_read:
         movw r2, #0x{STATE_BASE & 0xFFFF:04X}
         movt r2, #0x{(STATE_BASE >> 16) & 0xFFFF:04X}
@@ -2997,7 +3202,9 @@ def build_cfw_image(
         f"""
         cmp r0, #0x0009
         bne chk_leak_sub_uivis
-        cmp r1, #0x00E9
+        cmp r1, #0x0089
+        cmpne r1, #0x00CF
+        cmpne r1, #0x00E9
         cmpne r1, #0x00EA
         cmpne r1, #0x00ED
         cmpne r1, #0x00CE
@@ -3008,6 +3215,8 @@ def build_cfw_image(
         cmp r0, r12
         movwne r12, #0x0611
         cmpne r0, r12
+        movwne r12, #0x04D7
+        cmpne r0, r12
         bne chk_leak_style_uivis
         cmp r1, #4
         movls r0, #0
@@ -3015,6 +3224,8 @@ def build_cfw_image(
     chk_leak_style_uivis:
         movw r12, #0x07D0
         cmp r0, r12
+        movwne r12, #0x04DF
+        cmpne r0, r12
         bne chk_stamp_uivis
         cmp r1, #3
         movls r0, #0
@@ -3756,6 +3967,15 @@ def build_cfw_image(
     buf[hal_code_addr : ovl_pc] = hal_blob
     symbols["xpro3_halate_ycc422"] = hal_entry_addr
     symbols["hal_ctx"] = hal_ctx_addr
+    symbols["hal_ctx_weak"] = HAL_CTX_WEAK_BASE
+    symbols["hal_ctx_strong"] = HAL_CTX_STRONG_BASE
+    hal_hdr_28 = bytes(buf[hal_ctx_addr : hal_ctx_addr + 28])
+    buf[HAL_CTX_WEAK_BASE : HAL_CTX_WEAK_BASE + 36] = hal_hdr_28 + struct.pack(
+        "<4H", 1, 2, 170, (195 << 8) | 67
+    )
+    buf[HAL_CTX_STRONG_BASE : HAL_CTX_STRONG_BASE + 36] = hal_hdr_28 + struct.pack(
+        "<4H", 2, 4, 960, (90 << 8) | 67
+    )
 
     # Build #30: Pack compiled Thumb-2 35mm Light Leak kernel into Seg1 R-X Cave 2 (0x0231A2A0..0x0231B000)
     # and optical tables + LeakCtx into LEAK_DATA_BASE/LEAK_CTX_BASE, sharing HalCtx sRGB<->linear tables!
@@ -3880,6 +4100,7 @@ def build_cfw_image(
             bne not_fa_h
             ubfx r3, r0, #8, #8
             cmp r3, #2
+            cmpne r3, #3
             movweq r0, #0x05B0
             beq 0x03900874
             orr r3, r0, r0, lsr #8
@@ -3911,6 +4132,7 @@ def build_cfw_image(
             bne not_fa_w334
             ubfx r3, r0, #8, #8
             cmp r3, #2
+            cmpne r3, #3
             movweq r0, #0x05B0
             beq 0x03900344
             orr r3, r0, r0, lsr #8
@@ -3934,6 +4156,7 @@ def build_cfw_image(
             bne not_fa_h3c0
             ubfx r3, r0, #8, #8
             cmp r3, #2
+            cmpne r3, #3
             movweq r0, #0x05B0
             beq 0x039003D0
             orr r3, r0, r0, lsr #8
@@ -3965,6 +4188,7 @@ def build_cfw_image(
             bne not_fa_scale
             ubfx r12, r0, #8, #8
             cmp r12, #2
+            cmpne r12, #3
             bne fa_non_leak_scale
             movw r12, #0xBE98
             movt r12, #0x03BF
@@ -4073,6 +4297,7 @@ def build_cfw_image(
             bne not_fa_81bc
             ubfx r2, r4, #8, #8
             cmp r2, #2
+            cmpne r2, #3
             beq 0x035481CC
             tst r4, #1
             beq 0x03548328
@@ -4135,6 +4360,7 @@ def build_cfw_image(
             bne not_fa_a5d8
             ubfx r2, r4, #8, #8
             cmp r2, #2
+            cmpne r2, #3
             beq 0x0354A5E8
             b 0x0354A748
         not_fa_a5d8:
@@ -4161,6 +4387,7 @@ def build_cfw_image(
             bne not_fa_ad38
             ubfx r2, r4, #8, #8
             cmp r2, #2
+            cmpne r2, #3
             beq 0x0354AD48
             b 0x0354AE88
         not_fa_ad38:
@@ -4206,6 +4433,215 @@ def build_cfw_image(
         buf[ovl_pc : ovl_pc + len(o_stub)] = o_stub
         ovl_pc = (ovl_pc + len(o_stub) + 3) & ~3
         ovl_extra_patches.append((s_site, s_exp, symbols[s_name], s_name.upper()))
+    # Pack Thumb-2 Density-Space Silver-Halide Grain kernel + ARM wrappers + text helpers into OVERLAY_CAVE3
+    (
+        grain_code_bytes,
+        grain_entry_addr,
+        grain_ctx_bytes,
+        grain_hd_inv_bytes,
+        grain_hd_fwd_bytes,
+        grain_fine_bytes,
+        grain_coarse_bytes,
+    ) = build_grain_blob(OVERLAY_CAVE3_START)
+    buf[OVERLAY_CAVE3_START : OVERLAY_CAVE3_START + len(grain_code_bytes)] = grain_code_bytes
+    buf[GRAIN_CTX_BASE : GRAIN_CTX_BASE + len(grain_ctx_bytes)] = grain_ctx_bytes
+    buf[GRAIN_HD_INV_BASE : GRAIN_HD_INV_BASE + len(grain_hd_inv_bytes)] = grain_hd_inv_bytes
+    buf[GRAIN_HD_FWD_BASE : GRAIN_HD_FWD_BASE + len(grain_hd_fwd_bytes)] = grain_hd_fwd_bytes
+    buf[GRAIN_FINE_TILE_BASE : GRAIN_FINE_TILE_BASE + len(grain_fine_bytes)] = grain_fine_bytes
+    buf[GRAIN_COARSE_TILE_BASE : GRAIN_COARSE_TILE_BASE + len(grain_coarse_bytes)] = grain_coarse_bytes
+    ovl3_pc = (OVERLAY_CAVE3_START + len(grain_code_bytes) + 3) & ~3
+    symbols["xpro3_grain_ycc422"] = grain_entry_addr
+    symbols["grain_ctx"] = GRAIN_CTX_BASE
+
+    symbols["ovl3_grain_text"] = ovl3_pc
+    c_gtxt = asm.asm(
+        f"""
+        cmp r1, #0
+        bne gtxt_ret0
+        tst r2, #1
+        beq gtxt_ret0
+        lsr r2, r2, #1
+        ldr r12, =0x03361C14
+        ldrb r12, [r12]
+        cmp r2, #6
+        bhs gtxt_desc
+        cmp r12, #2
+        ldreq r0, =0x{GRAIN_TEXT_ZH_BASE:08X}
+        ldrne r0, =0x{GRAIN_TEXT_EN_BASE:08X}
+        add r0, r0, r2, lsl #5
+        pop {{fp, pc}}
+    gtxt_desc:
+        sub r2, r2, #32
+        cmp r2, #5
+        bhs gtxt_ret0
+        cmp r12, #2
+        ldreq r0, =0x{GRAIN_DESC_ZH_BASE:08X}
+        ldrne r0, =0x{GRAIN_DESC_EN_BASE:08X}
+        add r0, r0, r2, lsl #6
+        pop {{fp, pc}}
+    gtxt_ret0:
+        mov r0, #0
+        pop {{fp, pc}}
+        """,
+        ovl3_pc,
+    )
+    buf[ovl3_pc : ovl3_pc + len(c_gtxt)] = c_gtxt
+    ovl3_pc = (ovl3_pc + len(c_gtxt) + 3) & ~3
+
+    symbols["ovl3_grain_tlines"] = ovl3_pc
+    c_gtln = asm.asm(
+        """
+        tst r2, #1
+        moveq r0, #0
+        bxeq lr
+        lsr r2, r2, #1
+        cmp r2, #6
+        movlo r0, #1
+        bxlo lr
+        sub r2, r2, #32
+        cmp r2, #5
+        movlo r0, #1
+        movhs r0, #0
+        bx lr
+        """,
+        ovl3_pc,
+    )
+    buf[ovl3_pc : ovl3_pc + len(c_gtln)] = c_gtln
+    ovl3_pc = (ovl3_pc + len(c_gtln) + 3) & ~3
+
+    symbols["ovl_check_grain"] = ovl3_pc
+    c_gchk = asm.asm(
+        f"""
+        push {{r4, lr}}
+        ldr r2, =0x{STATE_BASE:08X}
+        ldrb r3, [r2, #0x13A]
+        cmp r3, #0
+        beq grain_chk_skip
+        cmp r3, #4
+        bhi grain_chk_skip
+        add r4, sp, #8
+        sub sp, sp, #8
+        ldr r1, =0x{GRAIN_CTX_BASE:08X}
+        str r1, [sp, #0]
+        str r3, [sp, #4]
+        ldmia r4, {{r0, r1, r2, r3}}
+        ldr r12, =0x{grain_entry_addr:08X}
+        blx r12
+        add sp, sp, #8
+        ldr r2, =0x{GRAIN_CTX_BASE:08X}
+        str r0, [r2, #0x10]
+        cmp r0, #0
+        movne r10, #1
+    grain_chk_skip:
+        pop {{r4, pc}}
+        """,
+        ovl3_pc,
+    )
+    buf[ovl3_pc : ovl3_pc + len(c_gchk)] = c_gchk
+    ovl3_pc = (ovl3_pc + len(c_gchk) + 3) & ~3
+
+    symbols["ovl3_set_grain_mode"] = ovl3_pc
+    c_gset = asm.asm(
+        f"""
+        push {{r4, r5, r6, lr}}
+        cmp r1, #4
+        movhi r1, #0
+        mov r4, r1
+        ldr r5, =0x{STATE_BASE:08X}
+        ldr r0, [r5, #0x00]
+        ldr r12, =0x{STATE_MAGIC:08X}
+        cmp r0, r12
+        bne gset_done
+        strb r4, [r5, #0x13A]
+        ldr r12, =0x0104B1FC
+        blx r12
+        subs r6, r0, #0
+        beq gset_done
+        cmp r4, #0
+        beq gset_restore
+        ldrb r0, [r5, #0x13B]
+        tst r0, #0x80
+        bne gset_force_off
+        mov r0, #0x00CA
+        mov r1, #0
+        mov r2, #0
+        mov r3, r6
+        ldr r12, =0x00FFE944
+        blx r12
+        cmp r0, #2
+        movhi r0, #2
+        orr r0, r0, #0x80
+        strb r0, [r5, #0x13B]
+    gset_force_off:
+        mov r0, #0x00CA
+        mov r1, #0
+        mov r2, #0
+        mov r3, r6
+        ldr r12, =0x00FFE944
+        blx r12
+        cmp r0, #2
+        beq gset_done
+        mov r0, #0x00CA
+        mov r1, #2
+        mov r2, #0
+        mov r3, r6
+        ldr r12, =0x00FB2988
+        blx r12
+        b gset_done
+    gset_restore:
+        ldrb r1, [r5, #0x13B]
+        tst r1, #0x80
+        beq gset_done
+        and r1, r1, #3
+        cmp r1, #2
+        movhi r1, #2
+        mov r0, #0
+        strb r0, [r5, #0x13B]
+        mov r0, #0x00CA
+        mov r2, #0
+        mov r3, r6
+        ldr r12, =0x00FB2988
+        blx r12
+    gset_done:
+        mov r0, #1
+        pop {{r4, r5, r6, pc}}
+        """,
+        ovl3_pc,
+    )
+    buf[ovl3_pc : ovl3_pc + len(c_gset)] = c_gset
+    ovl3_pc = (ovl3_pc + len(c_gset) + 3) & ~3
+    struct.pack_into("<I", buf, grain_tramp_addr, symbols["ovl3_set_grain_mode"])
+
+    symbols["ovl3_rcp_grain_guard"] = ovl3_pc
+    c_rgg = asm.asm(
+        f"""
+        push {{r4}}
+        ldr r12, =0x{STATE_BASE:08X}
+        ldr r4, [r12, #0x00]
+        push {{r5}}
+        ldr r5, =0x{STATE_MAGIC:08X}
+        cmp r4, r5
+        pop {{r5}}
+        bne rgg_done
+        ldrb r4, [r12, #0x13A]
+        cmp r4, #0
+        beq rgg_done
+        cmp r1, #2
+        movhi r1, #2
+        orr r4, r1, #0x80
+        strb r4, [r12, #0x13B]
+        mov r1, #2
+    rgg_done:
+        pop {{r4}}
+        bx lr
+        """,
+        ovl3_pc,
+    )
+    buf[ovl3_pc : ovl3_pc + len(c_rgg)] = c_rgg
+    ovl3_pc = (ovl3_pc + len(c_rgg) + 3) & ~3
+    struct.pack_into("<I", buf, rcp_grain_guard_patch_addr, symbols["ovl3_rcp_grain_guard"])
+    assert ovl3_pc <= OVERLAY_CAVE3_END, f"Overlay cave 3 overflow: {ovl3_pc:#x} > {OVERLAY_CAVE3_END:#x}"
+
     # Build #31: hook_text_get & hook_text_lines placed cleanly inside OVERLAY_CAVE (Thumb-2 Halation freed +2.3 KiB!)
     symbols["hook_text_get"] = ovl_pc
     s_txt = asm.asm(
@@ -4219,6 +4655,8 @@ def build_cfw_image(
         cmp r2, #0
         beq stock_tret0
         ubfx r3, r0, #8, #8
+        cmp r3, #3
+        beq 0x{symbols["ovl3_grain_text"]:08X}
         cmp r3, #2
         beq check_leak_text
         cmp r3, #1
@@ -4239,7 +4677,7 @@ def build_cfw_image(
         lsr r2, r2, #1
         ldr r12, =0x03361C14
         ldrb r12, [r12]
-        cmp r2, #26
+        cmp r2, #31
         bhs check_beauty_desc_text
         cmp r12, #2
         ldreq r0, =0x{LEAK_TEXT_ZH_BASE:08X}
@@ -4248,7 +4686,7 @@ def build_cfw_image(
         pop {{fp, pc}}
     check_beauty_desc_text:
         sub r2, r2, #32
-        cmp r2, #8
+        cmp r2, #12
         bhs stock_tret0
         cmp r12, #2
         ldreq r0, =0x{BEAUTY_DESC_ZH_BASE:08X}
@@ -4306,17 +4744,19 @@ def build_cfw_image(
         moveq r0, #0
         bxeq lr
         ubfx r3, r0, #8, #8
+        cmp r3, #3
+        beq 0x{symbols["ovl3_grain_tlines"]:08X}
         cmp r3, #2
         bne chk_asp_tlines
         tst r2, #1
         moveq r0, #0
         bxeq lr
         lsr r2, r2, #1
-        cmp r2, #26
+        cmp r2, #31
         movlo r0, #1
         bxlo lr
         sub r2, r2, #32
-        cmp r2, #8
+        cmp r2, #12
         movlo r0, #1
         movhs r0, #0
         bx lr
@@ -4642,6 +5082,15 @@ def build_cfw_image(
         ldr r12, =0x{symbols["ovl_check_beauty_slim"]:08X}
         blx r12
         ldr r2, =0x{STATE_BASE:08X}
+        ldrb r1, [r2, #0x139]
+        cmp r1, #1
+        beq check_light_leak
+        cmp r1, #2
+        beq hal_use_weak
+        cmp r1, #3
+        beq hal_use_strong
+        cmp r1, #0
+        bne check_light_leak
         ldr r3, [r2, #0x08]
         cmp r3, #1
         cmpne r3, #2
@@ -4650,8 +5099,15 @@ def build_cfw_image(
         ldrb r12, [r12, #0x5C4]
         cmp r12, #0x0B
         bne check_light_leak
-        ldmia sp, {{r0, r1, r2, r3}}
         ldr r12, =0x{hal_ctx_addr:08X}
+        b hal_do_call
+    hal_use_weak:
+        ldr r12, =0x{HAL_CTX_WEAK_BASE:08X}
+        b hal_do_call
+    hal_use_strong:
+        ldr r12, =0x{HAL_CTX_STRONG_BASE:08X}
+    hal_do_call:
+        ldmia sp, {{r0, r1, r2, r3}}
         sub sp, sp, #8
         str r12, [sp, #0]
         ldr r12, =0x{hal_entry_addr:08X}
@@ -4690,6 +5146,8 @@ def build_cfw_image(
         str r1, [r2, #0x128]
         mov r10, #1
     check_date_stamp:
+        ldr r12, =0x{symbols["ovl_check_grain"]:08X}
+        blx r12
         ldr r2, =0x{STATE_BASE:08X}
         ldrb r3, [r2, #0x123]
         cmp r3, #0
@@ -5289,6 +5747,37 @@ def build_cfw_image(
             "code_bytes": len(stamp_code_bytes),
             "entry_addr": hex(stamp_entry_addr),
         },
+        "halation": {
+            "row_id": "0x89",
+            "menu_id": "0x417",
+            "subprop": "0x4df",
+            "menu_base": hex(MENU_HAL_BASE),
+            "state_mode_addr": hex(STATE_BASE + 0x139),
+            "ctx_std_addr": hex(hal_ctx_addr),
+            "ctx_weak_addr": hex(HAL_CTX_WEAK_BASE),
+            "ctx_strong_addr": hex(HAL_CTX_STRONG_BASE),
+            "entry_addr": hex(hal_entry_addr),
+            "modes": ["AUTO (SLOT 1/2)", "OFF", "WEAK (ALL)", "STRONG (ALL)"],
+        },
+        "shadow_grain": {
+            "row_id": "0xcf",
+            "menu_id": "0x418",
+            "subprop": "0x4d7",
+            "menu_base": hex(MENU_GRAIN_BASE),
+            "state_mode_addr": hex(STATE_BASE + 0x13A),
+            "saved_stock_grain_addr": hex(STATE_BASE + 0x13B),
+            "ctx_base": hex(GRAIN_CTX_BASE),
+            "last_touched_addr": hex(GRAIN_CTX_BASE + 0x10),
+            "hd_inv_addr": hex(GRAIN_HD_INV_BASE),
+            "hd_fwd_addr": hex(GRAIN_HD_FWD_BASE),
+            "fine_tile_addr": hex(GRAIN_FINE_TILE_BASE),
+            "coarse_tile_addr": hex(GRAIN_COARSE_TILE_BASE),
+            "code_base": hex(OVERLAY_CAVE3_START),
+            "code_bytes": len(grain_code_bytes),
+            "entry_addr": hex(grain_entry_addr),
+            "model": "density_space_poisson_binomial_hd",
+            "modes": ["OFF", "FINE", "CINE", "COARSE", "PUSH"],
+        },
         "beauty_slim": {
             "menu_base": hex(MENU_BEAUTY_BASE),
             "subprop": "0x611",
@@ -5305,6 +5794,7 @@ def build_cfw_image(
             "seg1_rx_cave2": [hex(SEG1_CAVE2_START), hex(seg1_cave2_end_used)],
             "overlay_rwx": [hex(OVERLAY_CAVE_START), hex(ovl_pc)],
             "overlay_rwx_cave2": [hex(OVERLAY_CAVE2_START), hex(ovl2_pc)],
+            "overlay_rwx_cave3": [hex(OVERLAY_CAVE3_START), hex(ovl3_pc)],
         },
         "symbols": {k: hex(v) for k, v in symbols.items()},
         "hooks": [{"site": hex(s), "target": hex(d), "name": n} for s, _, d, n in patches],
