@@ -127,6 +127,20 @@ python tools/lut_companion.py pack-look my_look.cube \
 
 ## 功能实拍与引擎验证预览
 
+> **透明标注：** 下方前 4 张本次大更预览图采用干净无字 AI 概念底图，**实际经由本仓 `tools/color_engine_v2.py` 与 Unicorn 实跑 Thumb-2 C 内核（`xpro3_grain.c` / `xpro3_film_strength.c`）渲染生成**，非相机实拍原片；光晕/漏光/画幅/印字继续保留原有机内实拍与像素验证图。
+
+#### 0A. 色彩底层引擎 v2（7 档无商标重标定预设 · AI 底图 + 真实 LUT 直出）
+![Xp3 EROS 色彩底层引擎 v2 7 档预设验证图](assets/previews/color_engine_v2_preview.jpg)
+
+#### 0B. 更好的零网格光学银盐颗粒（真实 Thumb-2 内核输出 + 2D FFT + 高光纯净度）
+![Xp3 EROS 零网格光学银盐颗粒内核实测图](assets/previews/silver_grain_zero_grid_preview.jpg)
+
+#### 0C. 50%–150% 五档实时胶片浓度（真实 Thumb-2 内核输出 + 黑白零色偏）
+![Xp3 EROS 50% 至 150% 胶片浓度内核实测图](assets/previews/film_strength_preview.jpg)
+
+#### 0D. 16 槽动态架构与 `XP3LOOK` 免编译 SD 卡扩展（`28,672 B XLK1` + 真实背屏盒）
+![Xp3 EROS 16 槽 XP3LOOK 动态架构预览](assets/previews/xp3look_16slot_preview.jpg)
+
 #### 1. 独立 5 画幅扩展（`4:3` & `65:24`）与取景器四端同步
 ![Xp3 EROS 5 画幅扩展与取景器同步预览](assets/previews/aspect_modes_preview.jpg)
 

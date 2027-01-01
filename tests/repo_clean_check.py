@@ -27,6 +27,10 @@ ALLOWED_IMAGES = {
     "assets/previews/light_leak_preview.jpg",
     "assets/previews/date_stamp_preview.jpg",
     "assets/previews/beauty_slim_preview.jpg",
+    "assets/previews/color_engine_v2_preview.jpg",
+    "assets/previews/silver_grain_zero_grid_preview.jpg",
+    "assets/previews/film_strength_preview.jpg",
+    "assets/previews/xp3look_16slot_preview.jpg",
 }
 ALLOWED_BINS = {
     "assets/loader/gfx100s-fireware/packed-stage.bin",

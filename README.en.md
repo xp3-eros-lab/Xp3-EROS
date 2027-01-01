@@ -125,7 +125,21 @@ Run an independent open-source physical film simulator **outside** this reposito
 
 ---
 
-## Feature Showcase (Real Camera Outputs & Synthetic Verification)
+## Feature Showcase (Real Camera Outputs & Engine Verification)
+
+> **Honest Disclosure:** The 4 new release-highlight previews below use clean, text-free AI-generated base images **actually processed through this repository's `tools/color_engine_v2.py` LUTs and Unicorn-executed Thumb-2 C kernels (`xpro3_grain.c` / `xpro3_film_strength.c`)** rather than camera-captured photos. Halation, light leak, aspect, and date-stamp cards retain physical camera/hardware outputs.
+
+#### 0A. Color Engine v2 (7 Re-Calibrated Trademark-Free Looks · AI Base + Real LUT Render)
+![Xp3 EROS Color Engine v2 7-look verification](assets/previews/color_engine_v2_preview.jpg)
+
+#### 0B. Better Zero-Grid Optical Silver-Halide Grain (Real Thumb-2 Kernel + 2D FFT + Clean Highlights)
+![Xp3 EROS zero-grid optical silver grain verification](assets/previews/silver_grain_zero_grid_preview.jpg)
+
+#### 0C. 50%–150% Real-Time Film Strength (Real Thumb-2 Kernel + Monochrome Zero-Chroma)
+![Xp3 EROS 50% to 150% film strength verification](assets/previews/film_strength_preview.jpg)
+
+#### 0D. 16-Slot Dynamic Architecture & Zero-Rebuild `XP3LOOK` SD Loader (`28,672 B XLK1`)
+![Xp3 EROS 16-slot XP3LOOK architecture preview](assets/previews/xp3look_16slot_preview.jpg)
 
 #### 1. Independent 5-Aspect Expansion (`4:3` & `65:24`) & Viewfinder Sync
 ![Xp3 EROS 5-aspect expansion and viewfinder sync preview](assets/previews/aspect_modes_preview.jpg)
