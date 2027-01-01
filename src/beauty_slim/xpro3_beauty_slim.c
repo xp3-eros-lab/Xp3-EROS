@@ -178,7 +178,7 @@ static void build_1d_lut(uint32_t *lut, int32_t n, int32_t mode_lut) {
 }
 
 static int32_t read_hw_faces(const uint8_t *cap_ptr, int32_t w, int32_t h, FaceBox *out) {
-    if ((uintptr_t)cap_ptr < 0x01000000u || (uintptr_t)cap_ptr >= 0x40000000u) return 0;
+    if ((uintptr_t)cap_ptr < 0x01000000u || (uintptr_t)cap_ptr >= 0x40000000u || ((uintptr_t)cap_ptr & 3u) != 0u) return 0;
     uint32_t sw = *(const uint32_t *)(cap_ptr + 0x544);
     uint32_t sh = *(const uint32_t *)(cap_ptr + 0x548);
     uint32_t nf = *(const uint32_t *)(cap_ptr + 0x1834);
@@ -196,6 +196,7 @@ static int32_t read_hw_faces(const uint8_t *cap_ptr, int32_t w, int32_t h, FaceB
         full_w = rhs / sh;
         x_off = (int32_t)(full_w - (uint32_t)w) >> 1;
     }
+    if (full_w > 32768u || full_h > 32768u) return 0;
 
     int32_t got = 0;
     for (uint32_t i = 0; i < nf && got < 4; i++) {
@@ -388,8 +389,8 @@ uint32_t xpro3_beauty_slim_ycc422(
 ) {
     if (!ycc || !ctx || ctx->magic != BEAUTY_MAGIC || mode == 0 || mode > 4) return 0;
     if ((((uintptr_t)ycc | stride_u) & 3u) != 0u) return 0;
-    if (w_u < 120u || w_u > 6400u || (w_u & 1u) != 0u || h_u < 48u || h_u > 4480u || stride_u < w_u * 2u) return 0;
-    if (ctx->scratch_bytes < 0x13000u) return 0;
+    if (w_u < 120u || w_u > 6400u || (w_u & 1u) != 0u || h_u < 48u || h_u > 4480u || stride_u < w_u * 2u || stride_u > 65536u) return 0;
+    if (!ctx->scratch_addr || (ctx->scratch_addr & 3u) != 0u || ctx->scratch_bytes < 0x13000u) return 0;
 
     int32_t w = (int32_t)w_u, h = (int32_t)h_u, stride = (int32_t)stride_u;
     uint8_t *scratch = (uint8_t *)(uintptr_t)ctx->scratch_addr;

@@ -5,7 +5,7 @@ Maps Fujifilm X-Pro3 v2.00 verified firmware internals:
 - NVRAM / RAM $BACKUP layout:
   - Live shooting-mode block base: 0x019A11E0 (mode block stride 0x9938; live IQ fields at +0x295..+0x30C)
   - Custom Banks C1..C7 (bank 1..7): 0x019A11E0 + 0x7C00 + (bank - 1) * 0x400 (0x400 bytes/bank)
-- Optional Mechanism B runtime preset table: A:\\XP3RCP.BIN (240 bytes, RCP2 magic; default CFW mode=0 opt-in)
+- Optional Mechanism B runtime preset table: A:\\XP3RCP.BIN (528 bytes for 16 slots or 240 bytes legacy 7-slot, RCP2 magic; default CFW mode=0 opt-in)
 - PTP Device Properties (0x01EA91A0): 0xD001 (Custom Bank), 0xD018 (Film Sim), 0x5005/0xD017 (WB),
   0x500C (WB Shift), 0x5015 (Sharpness), 0xD00B (Color), 0xD00C (Color Chrome), etc.
 - Fujifilm XApp / X Acquire Settings Backup PTP Opcodes (0x03D83D9C..0x03D83DF0):
@@ -139,7 +139,9 @@ class XPro3Recipe:
 
 
 RECIPE_BIN_MAGIC = 0x32504352  # "RCP2"
-RECIPE_BIN_SIZE = 240           # 16B header + 7 * 32B entries
+MAX_RECIPE_SLOTS = 16
+RECIPE_BIN_SIZE_LEGACY = 240    # 16B header + 7 * 32B entries (legacy 7-slot)
+RECIPE_BIN_SIZE = 528           # 16B header + 16 * 32B entries (16-slot architecture)
 
 
 def _default_cfw_iq_overrides(slug: str) -> dict[str, Any]:
@@ -363,13 +365,15 @@ def encode_recipe_entry_ui(rec: dict[str, Any]) -> bytes:
     )
 
 
-def build_xp3rcp_bin(recipes: list[dict[str, Any]], mode: int = 0) -> bytes:
-    """Build a 240-byte A:\\XP3RCP.BIN runtime table (mode: 0=off, 1=texture, 2=full)."""
+def build_xp3rcp_bin(recipes: list[dict[str, Any]], mode: int = 0, num_slots: int = MAX_RECIPE_SLOTS) -> bytes:
+    """Build a 528-byte (16-slot) or 240-byte (legacy 7-slot) A:\\XP3RCP.BIN runtime table (mode: 0=off, 1=texture, 2=full)."""
     if mode not in (0, 1, 2):
         raise ValueError("mode must be 0 (off), 1 (texture-only), or 2 (full)")
+    if not (1 <= num_slots <= MAX_RECIPE_SLOTS):
+        raise ValueError(f"num_slots must be in 1..{MAX_RECIPE_SLOTS}, got {num_slots}")
     hdr = struct.pack("<4I", RECIPE_BIN_MAGIC, mode, 0, 0)
     entries = bytearray()
-    for i in range(7):
+    for i in range(num_slots):
         if i < len(recipes):
             entries.extend(encode_recipe_entry_ui(recipes[i]))
         else:
@@ -460,6 +464,13 @@ def validate_bundle(bundle: dict[str, Any]) -> list[str]:
         clr = int(r.get("clarity", 0))
         if not (-5 <= clr <= 5):
             errors.append(f"{slug}: clarity out of range [-5..+5]: {clr}")
+        wb_name = str(r.get("white_balance", "Auto")).strip().lower()
+        if wb_name not in _WB_UI_MAP and "k" not in wb_name:
+            errors.append(f"{slug}: unrecognized white_balance {r.get('white_balance')!r}")
+        elif _WB_UI_MAP.get(wb_name) == 8 or "k" in wb_name:
+            kelvin = int(r.get("wb_kelvin", 4000))
+            if not (2500 <= kelvin <= 10000):
+                errors.append(f"{slug}: wb_kelvin out of range [2500..10000]: {kelvin}")
         if r.get("halation_enabled") and "hal" not in str(slug).lower() and "hal" not in str(r.get("name", "")).lower():
             errors.append(f"{slug}: halation_enabled=True requires a halation slot")
     return errors
@@ -511,6 +522,8 @@ def run_self_test(build_dir: Path | None = None) -> None:
     assert len(rcp_bin_0) == RECIPE_BIN_SIZE and struct.unpack_from("<2I", rcp_bin_0, 0) == (RECIPE_BIN_MAGIC, 0)
     rcp_bin_2 = build_xp3rcp_bin(bundle["recipes"], mode=2)
     assert len(rcp_bin_2) == RECIPE_BIN_SIZE and struct.unpack_from("<2I", rcp_bin_2, 0) == (RECIPE_BIN_MAGIC, 2)
+    rcp_legacy = build_xp3rcp_bin(bundle["recipes"], mode=2, num_slots=7)
+    assert len(rcp_legacy) == RECIPE_BIN_SIZE_LEGACY
     # 0x00CA Grain UI order: 0=STRONG, 1=WEAK, 2=OFF (slot 6 mono-contrast=STRONG->0, slot 3 cyber-teal=OFF->2)
     assert rcp_bin_2[0x10 + 5 * 32 + 0] == 0 and rcp_bin_2[0x10 + 2 * 32 + 0] == 2
     print(f"[PASS] recipe_io self-test: exported {len(bundle['recipes'])} recipes -> {out_p}")

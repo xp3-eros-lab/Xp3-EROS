@@ -81,8 +81,8 @@ static inline s32 sample_lattice(u32 u, u32 v, u32 seed, const s8 *glut, const u
     s32 n10 = (s32)glut[hash2d(iu + 1u, iv,      seed) >> 24];
     s32 n01 = (s32)glut[hash2d(iu,      iv + 1u, seed) >> 24];
     s32 n11 = (s32)glut[hash2d(iu + 1u, iv + 1u, seed) >> 24];
-    s32 top = (n00 << 8) + (n10 - n00) * su;
-    s32 bot = (n01 << 8) + (n11 - n01) * su;
+    s32 top = (n00 * 256) + (n10 - n00) * su;
+    s32 bot = (n01 * 256) + (n11 - n01) * su;
     return (top + (((bot - top) * sv) >> 8)) >> 8;
 }
 
@@ -97,8 +97,9 @@ u32 xpro3_grain_ycc422(u8 *ycc, u32 w, u32 h, u32 stride, GrainCtx *ctx, u32 mod
     u32 n_touched = 0u;
 
     if (!ycc || !ctx || ctx->magic != GRAIN_MAGIC) return 0u;
+    if ((((u32)ycc | stride) & 3u) != 0u) return 0u;
     if (mode < 1u || mode > 4u) return 0u;
-    if (w < 16u || h < 16u || (w & 1u) != 0u || stride < w * 2u) return 0u;
+    if (w < 16u || w > 8000u || h < 16u || h > 6000u || (w & 1u) != 0u || stride < w * 2u || stride > 65536u) return 0u;
 
     const GrainMode *gm = &ctx->modes[mode - 1u];
     const s32 amp_c = (s32)gm->amp_c;

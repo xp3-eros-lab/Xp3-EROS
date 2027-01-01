@@ -39,7 +39,7 @@ typedef struct {
     uint32_t magic;            /* +0x00: 'STMP' */
     uint32_t font5x7_addr;     /* +0x04: 44 x 5 bytes packed 5x7 dot-matrix glyphs */
     uint32_t tables_addr;      /* +0x08: seg7_masks[10] + seg7_coords[28] + palettes[7*6] */
-    uint32_t custom_names;     /* +0x0C: 8 x 12-byte NUL-terminated custom slot names (0..7) */
+    uint32_t custom_names;     /* +0x0C: 17 x 12-byte NUL-terminated custom slot names (0..16) */
     uint32_t stock_names;      /* +0x10: 20 x 12-byte NUL-terminated stock col2 film names (0..19) */
     uint32_t user_txt_addr;    /* +0x14: optional 16-byte NUL-terminated user message */
     uint32_t modes_addr;       /* +0x18: ModeSpec[7] for modes 1..7 */
@@ -319,7 +319,8 @@ uint32_t xpro3_date_stamp_ycc422(
     uint32_t active_slot
 ) {
     if (!ycc || !ctx || ctx->magic != STAMP_MAGIC || mode == 0 || mode > 7) return 0;
-    if (w_u < 120 || h_u < 48 || stride_u < w_u * 2) return 0;
+    if (!ctx->font5x7_addr || !ctx->tables_addr || !ctx->modes_addr || !ctx->custom_names || !ctx->stock_names) return 0;
+    if ((w_u & 1u) != 0u || w_u < 120u || w_u > 8000u || h_u < 48u || h_u > 6000u || stride_u < (w_u << 1) || stride_u > 65536u) return 0;
     if ((uintptr_t)cap_ptr < 0x01000000u || (uintptr_t)cap_ptr >= 0x40000000u) return 0;
 
     const uint8_t *raw_ts = cap_ptr + 0x3044;
@@ -383,7 +384,7 @@ uint32_t xpro3_date_stamp_ycc422(
 
     LineStyle ls1;
     ls1.style = ms->style;
-    ls1.pal_idx = ms->pal_idx;
+    ls1.pal_idx = (ms->pal_idx < 7u) ? ms->pal_idx : 0u;
     ls1.r_core = ms->r_core;
     ls1.r_edge = ms->r_edge;
     ls1.r_bloom = ms->r_bloom;
@@ -400,7 +401,7 @@ uint32_t xpro3_date_stamp_ycc422(
     int32_t maxlen = 15;
     if (!src || src[0] < 0x20 || src[0] >= 0x7F) {
         uint8_t exif_film = cap_ptr[0x5C4];
-        if (active_slot >= 1 && active_slot <= 7 && exif_film == 11u) {
+        if (active_slot >= 1 && active_slot <= 16 && exif_film == 11u) {
             src = (const uint8_t *)(uintptr_t)ctx->custom_names + active_slot * 12;
         } else {
             uint32_t fi = (exif_film < 20u) ? exif_film : 0u;

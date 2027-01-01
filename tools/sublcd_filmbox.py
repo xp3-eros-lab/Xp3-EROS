@@ -465,8 +465,9 @@ def pack_sublcd_4bpp(grid: np.ndarray) -> bytes:
     """Pack a (176, 176) uint8 nibble grid into X-Pro3 15,488-byte 4bpp buffer."""
     if grid.shape != (SUBLCD_HEIGHT, SUBLCD_WIDTH):
         raise ValueError(f"Expected ({SUBLCD_HEIGHT}, {SUBLCD_WIDTH}), got {grid.shape}")
-    if np.any((grid < 0) | (grid > 0xE) | ((grid & 1) != 0) | (grid == 0xA)):
-        bad = np.unique(grid[(grid == 0xA) | ((grid & 1) != 0) | (grid > 0xE)])
+    bad_mask = (grid < 0) | (grid > 0xE) | ((grid & 1) != 0) | (grid == 0xA)
+    if np.any(bad_mask):
+        bad = np.unique(grid[bad_mask])
         raise ValueError(f"Invalid or transparent nibble values detected: {bad.tolist()}")
     packed = ((grid[:, 0::2] & 0x0F) << 4) | (grid[:, 1::2] & 0x0F)
     blob = packed.astype(np.uint8).tobytes()

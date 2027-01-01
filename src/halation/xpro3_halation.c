@@ -247,8 +247,9 @@ static u16 eval_vertical_fir(const u16 *ring, u32 nw, u32 nh, u32 ny, u16 *dst) 
 __attribute__((section(".text.entry")))
 u32 xpro3_halate_ycc422(u32 ycc_addr, u32 w_px, u32 h_px, u32 stride, const HalCtx *ctx) {
     if (!ctx || ctx->magic != 0x48414C39u) return 0u;
-    if ((ycc_addr & 3u) || (stride & 3u) || (w_px & 1u)) return 0u;
-    if (w_px < 64u || h_px < 48u || w_px > 8000u || h_px > 6000u || stride < (w_px << 1)) return 0u;
+    if (!ycc_addr || !ctx->scratch_addr || !ctx->lut_addr || !ctx->light_addr || !ctx->srgb2lin_addr || !ctx->lin2srgb_fine || !ctx->lin2srgb_coarse) return 0u;
+    if (((ycc_addr | stride | ctx->scratch_addr) & 3u) || (w_px & 1u)) return 0u;
+    if (w_px < 64u || h_px < 48u || w_px > 8000u || h_px > 6000u || stride < (w_px << 1) || stride > 65536u) return 0u;
 
     const u16 *lut_r   = (const u16 *)ctx->lut_addr;
     const u16 *lut_g   = lut_r + HAL_LUT_N;

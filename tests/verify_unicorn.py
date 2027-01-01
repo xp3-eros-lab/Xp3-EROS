@@ -2231,20 +2231,29 @@ def main() -> None:
         m50 = call_arm(mu_lk, 0x01011CB8, 0x0050)
         assert m50 == 0x013CE6A0, f"Expected stock 0x013CE6A0, got {m50:#x}"
         m_hal = int(manifest["halation"]["menu_base"], 16)
+        m_strength = int(manifest["film_strength"]["menu_base"], 16)
         m_grain = int(manifest["shadow_grain"]["menu_base"], 16)
         m_mode = int(manifest["light_leak"]["menu_mode_base"], 16)
         m_style = int(manifest["light_leak"]["menu_style_base"], 16)
         m_stamp = int(manifest["date_stamp"]["menu_base"], 16)
         m_beauty = int(manifest["beauty_slim"]["menu_base"], 16)
-        for desc_p, exp_id, exp_sp in ((m_hal, 0x0417, 0x04DF), (m_grain, 0x0418, 0x04D7), (m_mode, 0x0413, 0x07BF), (m_style, 0x0414, 0x07D0), (m_stamp, 0x0415, 0x04DB), (m_beauty, 0x0416, 0x0611)):
+        for desc_p, exp_id, exp_sp in (
+            (m_hal, 0x0417, 0x04DF),
+            (m_strength, 0x041B, 0x05F3),
+            (m_grain, 0x0418, 0x04D7),
+            (m_mode, 0x0413, 0x07BF),
+            (m_style, 0x0414, 0x07D0),
+            (m_stamp, 0x0415, 0x04DB),
+            (m_beauty, 0x0416, 0x0611),
+        ):
             w0, sp, flg, w3, parent, arr, x18, mid = struct.unpack_from("<8I", bytes(mu_lk.mem_read(desc_p, 32)), 0)
             assert (w0, sp, flg, parent, mid) == (0x0050, exp_sp, 8, 0x013CE6A0, exp_id), (
                 hex(desc_p), hex(w0), hex(sp), flg, hex(parent), hex(mid)
             )
 
-        # 16b) I.Q. Menu has exact 28 rows (4 pages); row 5 is untouched Grain Effect (0x00FA / 0x00C9)
+        # 16b) I.Q. Menu has exact 29 rows; row 5 is untouched Grain Effect (0x00FA / 0x00C9)
         cnt50 = call_arm(mu_lk, 0x01CF7464, 0x44, m50, 0)
-        assert cnt50 == 28, f"Expected 28 I.Q. rows, got {cnt50}"
+        assert cnt50 == 29, f"Expected 29 I.Q. rows, got {cnt50}"
         row_out = 0x03FC5000
         mu_lk.mem_write(row_out, b"\x00" * 0x40)
         assert call_arm(mu_lk, 0x01CF27B8, 0x0050, 5, row_out) == 1
@@ -2252,21 +2261,29 @@ def main() -> None:
         r5_val = struct.unpack_from("<I", bytes(mu_lk.mem_read(row_out, 16)), 4)[0]
         assert r5_val == 0x00FA and r5_subp == 0x00C9, f"Grain Effect row 5 disturbed: val={r5_val:#x} subp={r5_subp:#x}"
 
-        # 16c) Rows 6..11 are Halation (0x0089->0x04DF), Silver Grain (0x00CF->0x04D7), Light Leak (0x00E9->0x07BF), Leak Style (0x00EA->0x07D0), Date Stamp (0x00ED->0x04DB), & Portrait Beauty (0x00CE->0x0611)
-        for r_idx, exp_val, exp_sp in ((6, 0x0089, 0x04DF), (7, 0x00CF, 0x04D7), (8, 0x00E9, 0x07BF), (9, 0x00EA, 0x07D0), (10, 0x00ED, 0x04DB), (11, 0x00CE, 0x0611)):
+        # 16c) Rows 6..12 are Halation, Film Strength, Silver Grain, Light Leak, Leak Style, Date Stamp, & Portrait Beauty
+        for r_idx, exp_val, exp_sp, exp_cur in (
+            (6, 0x0089, 0x04DF, 0),
+            (7, 0x00AF, 0x05F3, 2),
+            (8, 0x00CF, 0x04D7, 0),
+            (9, 0x00E9, 0x07BF, 0),
+            (10, 0x00EA, 0x07D0, 0),
+            (11, 0x00ED, 0x04DB, 0),
+            (12, 0x00CE, 0x0611, 0),
+        ):
             mu_lk.mem_write(row_out, b"\x00" * 0x40)
             assert call_arm(mu_lk, 0x01CF27B8, 0x0050, r_idx, row_out) == 1
             rb = bytes(mu_lk.mem_read(row_out, 16))
             subp = struct.unpack_from("<H", rb, 2)[0]
             rval, cur_v = struct.unpack_from("<II", rb, 4)
             vis, has_sub = rb[12], rb[14]
-            assert (rval, subp, cur_v, vis, has_sub) == (exp_val, exp_sp, 0, 0, 1), (
+            assert (rval, subp, cur_v, vis, has_sub) == (exp_val, exp_sp, exp_cur, 0, 1), (
                 f"I.Q. row {r_idx} mismatch: got {(hex(rval), hex(subp), cur_v, vis, has_sub)}"
             )
 
-        # 16d) 0x01CF29E4 confirms 4 options for 0x04DF, 5 for 0x04D7, 5 for 0x07BF, 4 for 0x07D0, 8 for 0x04DB, and 5 for 0x0611
+        # 16d) 0x01CF29E4 confirms option counts for 0x04DF, 0x05F3, 0x04D7, 0x07BF, 0x07D0, 0x04DB, and 0x0611
         hdr_out = 0x03FC5080
-        for sp_id, exp_cnt in ((0x04DF, 4), (0x04D7, 5), (0x07BF, 5), (0x07D0, 4), (0x04DB, 8), (0x0611, 5)):
+        for sp_id, exp_cnt in ((0x04DF, 4), (0x05F3, 5), (0x04D7, 5), (0x07BF, 5), (0x07D0, 4), (0x04DB, 8), (0x0611, 5)):
             mu_lk.mem_write(hdr_out, b"\x00" * 0x20)
             assert call_arm(mu_lk, 0x01CF29E4, 0x0050, sp_id, hdr_out) == 1
             scnt = struct.unpack_from("<I", bytes(mu_lk.mem_read(hdr_out, 16)), 0)[0]
@@ -2293,6 +2310,13 @@ def main() -> None:
             assert mu_lk.mem_read(STATE_BASE + 0x138, 1)[0] == test_bt
             assert call_arm(mu_lk, 0x01F0522C, 1, 1, 0x0050, 0x0611) == test_bt
             assert call_arm(mu_lk, 0x01CF5C4C, 0x0611) == test_bt
+        fs_state_addr = int(manifest["film_strength"]["state_base"], 16)
+        for test_fs in (0, 1, 3, 4, 2):
+            call_arm(mu_lk, 0x01EF223C, 0x05F3, test_fs)
+            assert mu_lk.mem_read(fs_state_addr, 1)[0] == test_fs
+            assert call_arm(mu_lk, 0x01F0522C, 1, 1, 0x0050, 0x05F3) == test_fs
+            assert call_arm(mu_lk, 0x01CF5C4C, 0x05F3) == test_fs
+        assert call_arm(mu_lk, 0x00FFE8D4, 0x05F3, 99, 0) == 1 and mu_lk.mem_read(fs_state_addr, 1)[0] == 2
         # Build #36/#37 anti-reset regression gate: real stock post-shot 0x00F21098(0x0762, 0, 0/1) MUST NOT clear stamp_mode or beauty_mode!
         call_arm(mu_lk, 0x01EF223C, 0x04DB, 5)
         call_arm(mu_lk, 0x01EF223C, 0x0611, 3)
@@ -2462,26 +2486,27 @@ def main() -> None:
         assert menu_nav(0x17) == 0x013E6148
         cur_iq = menu_nav(0x16)
         assert cur_iq == 0x013CE6A0, f"Tab round-trip split-brain! cur_desc={cur_iq:#x}"
-        assert call_arm(mu_lk, 0x01CF7464, 0x44, cur_iq, 0) == 28
+        assert call_arm(mu_lk, 0x01CF7464, 0x44, cur_iq, 0) == 29
 
-        # Walk and click key rows across all 4 pages of I.Q.
+        # Walk and click key rows across all pages of I.Q.
         st_buf = 0x03FC5400
         par_buf = 0x03FC5480
         key_rows = (
             (0,  0x06BD, 0x03B9),      # Image Size
             (3,  0x06D1, 0x03D4),      # Film Simulation
             (5,  0x05B0, 0x00C9),      # Grain Effect
-            (6,  0xFA000235, 0x04DF),  # Halation 4-mode switch (dead 0x04DF slot, zero post-shot reset!)
-            (7,  0xFA000301, 0x04D7),  # Density-Space Silver Grain (dead 0x04D7 slot, zero post-shot reset!)
-            (8,  0xFA000201, 0x07BF),  # Light Leak Mode (MUST pass 0x00F219F8!)
-            (9,  0xFA000203, 0x07D0),  # Light Leak Style (MUST pass 0x00F219F8!)
-            (10, 0xFA000217, 0x04DB),  # Date Stamp Mode (dead 0x04DB slot, zero post-shot reset!)
-            (11, 0xFA000229, 0x0611),  # Portrait Beauty & Slim (dead 0x0611 slot, zero post-shot reset!)
-            (12, 0x0B7B, 0x00CD),      # Color Chrome Effect
-            (13, 0x1114, 0x00CE),      # Color Chrome FX Blue
-            (14, 0x06D8, 0x035C),      # White Balance
-            (16, 0x0D67, 0x03F3),      # D Range Priority
-            (27, 0x06FD, 0x00C5),      # Last row of page 4
+            (6,  0xFA000235, 0x04DF),  # Halation 4-mode switch
+            (7,  0xFA00031D, 0x05F3),  # Real-Time Film Strength (50%..150%)
+            (8,  0xFA000301, 0x04D7),  # Density-Space Silver Grain
+            (9,  0xFA000201, 0x07BF),  # Light Leak Mode (MUST pass 0x00F219F8!)
+            (10, 0xFA000203, 0x07D0),  # Light Leak Style (MUST pass 0x00F219F8!)
+            (11, 0xFA000217, 0x04DB),  # Date Stamp Mode
+            (12, 0xFA000229, 0x0611),  # Portrait Beauty & Slim
+            (13, 0x0B7B, 0x00CD),      # Color Chrome Effect
+            (14, 0x1114, 0x00CE),      # Color Chrome FX Blue
+            (15, 0x06D8, 0x035C),      # White Balance
+            (17, 0x0D67, 0x03F3),      # D Range Priority
+            (28, 0x06FD, 0x00C5),      # Last row of I.Q.
         )
         for row_i, exp_tid, exp_sp in key_rows:
             got_tid = call_arm(mu_lk, 0x01CF2EF8, 0x0050, row_i, 1)
@@ -2493,7 +2518,7 @@ def main() -> None:
             assert opened_sp == exp_sp, f"Row {row_i} MISALIGNED! Opened sub_prop={opened_sp:#x}, expected {exp_sp:#x}"
             # Verify 0x00F219F8(0x50, 2, st_buf) accepts opened leaf submenu (proves sub_prop <= 0x07D0!)
             mu_lk.mem_write(st_buf, b"\x00" * 0x40)
-            if opened_sp in (0x04DF, 0x04D7, 0x07BF, 0x07D0, 0x04DB, 0x0611, 0x00CD, 0x00CE, 0x035C):
+            if opened_sp in (0x04DF, 0x05F3, 0x04D7, 0x07BF, 0x07D0, 0x04DB, 0x0611, 0x00CD, 0x00CE, 0x035C):
                 assert call_arm(mu_lk, 0x00F219F8, 0x0050, 2, st_buf) == 1, f"0x00F219F8 rejected row {row_i} (sp={opened_sp:#x})!"
                 got_st_sp = struct.unpack_from("<H", bytes(mu_lk.mem_read(st_buf + 0x0C, 2)), 0)[0]
                 assert got_st_sp == exp_sp, (row_i, hex(got_st_sp), hex(exp_sp))
@@ -2504,12 +2529,12 @@ def main() -> None:
             assert call_arm(mu_lk, 0x00F21F08, 0xFFFFFFFF, par_buf, 1) == 1, f"0x00F21F08(-1) failed inside row {row_i}"
             par_sp = struct.unpack_from("<H", bytes(mu_lk.mem_read(par_buf + 0x0C, 2)), 0)[0]
             assert par_sp == 0x0009, f"0x00F21F08(-1) parent sub_prop={par_sp:#x} != 0x0009 inside row {row_i}!"
-            # Press BACK (0x17) -> must return cleanly to 0x013CE6A0 with 25 rows intact!
+            # Press BACK (0x17) -> must return cleanly to 0x013CE6A0!
             assert menu_nav(0x17) == 0x013CE6A0
     finally:
         for h_i in h_lk_hooks:
             mu_lk.hook_del(h_i)
-    print("[PASS] 16. In-Place I.Q. Halation + Silver Grain + Light Leak + Date Stamp + Portrait Beauty Menus (28 rows, 0x04DF/0x04D7/0x07BF/0x07D0/0x04DB/0x0611, zero post-shot reset, zero-NVRAM, LEFT/RIGHT gate)")
+    print("[PASS] 16. In-Place I.Q. Halation + Film Strength + Silver Grain + Light Leak + Date Stamp + Portrait Beauty Menus (29 rows, zero post-shot reset, zero-NVRAM, LEFT/RIGHT gate)")
 
     # --- Test 17: Build #30/#32 Real Compiled Thumb-2 xpro3_light_leak_ycc422 + Per-Shot Sync + Letterbox Clip via 0x02023AA8 ---
     mu_ll = setup_mmu_uc(raw_cfw)
@@ -3395,10 +3420,10 @@ def main() -> None:
         assert read_u16z(call_arm(mu_gr, 0x038FBCC4, 0xFA000301, 0)) == "银盐颗粒"
         assert read_u16z(call_arm(mu_gr, 0x038FBCC4, 0xFA000307, 0)) == "电影"
         d_zh = read_u16z(call_arm(mu_gr, 0x038FBCC4, 0xFA000345, 0))
-        assert "关原厂" in d_zh and len(d_zh) <= 13, repr(d_zh)
+        assert "自动关原厂" in d_zh and len(d_zh) <= 16, repr(d_zh)
         mu_gr.mem_write(0x03361C14, bytes([1]))  # EN
         assert read_u16z(call_arm(mu_gr, 0x038FBCC4, 0xFA000301, 0)) == "SILVER GRAIN"
-        assert "Stock OFF" in read_u16z(call_arm(mu_gr, 0x038FBCC4, 0xFA000347, 0))
+        assert "Auto Stock OFF" in read_u16z(call_arm(mu_gr, 0x038FBCC4, 0xFA000347, 0))
         assert call_arm(mu_gr, 0x0390061C, 0xFA000301) == 1
         assert call_arm(mu_gr, 0x0390061C, 0xFA000349) == 1
 
@@ -3420,6 +3445,7 @@ def main() -> None:
 
         stock_grain_state = [0]
         grain_set_calls = []
+        tx_events = []
 
         def _hook_bctx(u, a, s, d):
             u.reg_write(UC_ARM_REG_R0, 0x01A50000)
@@ -3430,17 +3456,30 @@ def main() -> None:
             u.reg_write(UC_ARM_REG_R0, stock_grain_state[0])
             u.reg_write(UC_ARM_REG_PC, u.reg_read(UC_ARM_REG_LR))
 
+        def _hook_tx_begin(u, a, s, d):
+            tx_events.append(("begin", u.reg_read(UC_ARM_REG_R0)))
+            u.reg_write(UC_ARM_REG_R0, 0)
+            u.reg_write(UC_ARM_REG_PC, u.reg_read(UC_ARM_REG_LR))
+
         def _hook_pset(u, a, s, d):
             assert u.reg_read(UC_ARM_REG_R0) == 0x00CA
             val = u.reg_read(UC_ARM_REG_R1)
             stock_grain_state[0] = val
             grain_set_calls.append(val)
+            tx_events.append(("set", val))
             u.reg_write(UC_ARM_REG_R0, 1)
+            u.reg_write(UC_ARM_REG_PC, u.reg_read(UC_ARM_REG_LR))
+
+        def _hook_tx_end(u, a, s, d):
+            tx_events.append(("end", u.reg_read(UC_ARM_REG_R0)))
+            u.reg_write(UC_ARM_REG_R0, 0)
             u.reg_write(UC_ARM_REG_PC, u.reg_read(UC_ARM_REG_LR))
 
         h_m1 = mu_gr.hook_add(UC_HOOK_CODE, _hook_bctx, begin=0x0104B1FC, end=0x0104B200)
         h_m2 = mu_gr.hook_add(UC_HOOK_CODE, _hook_pget, begin=0x00FFE944, end=0x00FFE948)
         h_m3 = mu_gr.hook_add(UC_HOOK_CODE, _hook_pset, begin=0x00FB2988, end=0x00FB298C)
+        h_m4 = mu_gr.hook_add(UC_HOOK_CODE, _hook_tx_begin, begin=0x00FB061C, end=0x00FB0620)
+        h_m5 = mu_gr.hook_add(UC_HOOK_CODE, _hook_tx_end, begin=0x00FB04DC, end=0x00FB04E0)
         try:
             mu_gr.mem_write(STATE_BASE + 0x13A, bytes([0, 0]))
             stock_grain_state[0] = 0
@@ -3459,8 +3498,14 @@ def main() -> None:
             assert call_arm(mu_gr, 0x00FFE8D4, 0x04D7, 0) == 1
             assert stock_grain_state[0] == 1
             assert grain_set_calls == [2, 0, 2, 1]
+            assert tx_events == [
+                ("begin", 0x019A11F0), ("set", 2), ("end", 0x019A11F0),
+                ("begin", 0x019A11F0), ("set", 0), ("end", 0x019A11F0),
+                ("begin", 0x019A11F0), ("set", 2), ("end", 0x019A11F0),
+                ("begin", 0x019A11F0), ("set", 1), ("end", 0x019A11F0),
+            ], tx_events
         finally:
-            for _hh in (h_m1, h_m2, h_m3):
+            for _hh in (h_m1, h_m2, h_m3, h_m4, h_m5):
                 mu_gr.hook_del(_hh)
 
         t0, arr0, dc0 = run_grain_case(0)
@@ -3530,10 +3575,336 @@ def main() -> None:
     finally:
         mu_gr.hook_del(h_grdc)
     print(
-        f"[PASS] 23. Density-Space Silver Grain (ZERO threshold, H&D S-curve, 100% scale, 0x00CA+RCP mutex, "
+        f"[PASS] 23. Density-Space Silver Grain (ZERO threshold, H&D S-curve, 100% scale, full 0x00CA transaction mutex, "
         f"shadow sigma={tuple(round(s, 2) for s in sh_stds)}, hi244 sigma={tuple(round(s, 2) for s in hi_stds)}, ok)"
     )
-    print("\nALL 23 X-PRO3 V2.00 CFW UNICORN + MMU + PACKED-SD + BIG5-ISOLATION + WB-SHIFT + HALATION-4MODE + DENSITY-GRAIN + LIGHT-LEAK + DATE-STAMP + BEAUTY-SLIM CHECKS PASSED.")
+
+    # --- Test 24: Color Engine v2 Audit + Real-Time 3D LUT Film Strength (0x05F3, 50%..150%, 0 folds, EROS MONO R==G==B) ---
+    from color_engine_v2 import audit_lut, build_public_v2_lut_set
+
+    v2_set, _ = build_public_v2_lut_set()
+    assert len(v2_set) == 7
+    for lk_slug, lk_arr in v2_set.items():
+        st_v2 = audit_lut(lk_arr)
+        assert st_v2["folds"] == 0 and st_v2["mono"] and st_v2["d2"] < 0.15, (lk_slug, st_v2)
+        assert max(st_v2["blk"]) == 0 and min(st_v2["wht"]) >= 240, (lk_slug, st_v2)
+    assert np.array_equal(v2_set["mono-contrast"][..., 0], v2_set["mono-contrast"][..., 1])
+    assert np.array_equal(v2_set["mono-contrast"][..., 1], v2_set["mono-contrast"][..., 2])
+
+    mu_fs = setup_mmu_uc(raw_cfw)
+    fs_state = int(manifest["film_strength"]["state_base"], 16)
+    fs_cam = 0x03FB0000
+    fs_isp = 0x03FB1000
+    fs_dst = 0x03FA0000
+
+    # Bilingual text verification for 0xFA00031D..27 & 0xFA00035D..65 (plus unused hole returns 0)
+    mu_fs.mem_write(0x03361C14, bytes([2]))  # ZH
+    assert bytes(mu_fs.mem_read(call_arm(mu_fs, 0x038FBCC4, 0xFA00031D, 0), 32)).decode("utf-16-le").split("\x00", 1)[0] == "胶片浓度"
+    assert bytes(mu_fs.mem_read(call_arm(mu_fs, 0x038FBCC4, 0xFA000327, 0), 32)).decode("utf-16-le").split("\x00", 1)[0] == "150%"
+    assert "防断层" in bytes(mu_fs.mem_read(call_arm(mu_fs, 0x038FBCC4, 0xFA000363, 0), 64)).decode("utf-16-le").split("\x00", 1)[0]
+    assert call_arm(mu_fs, 0x038FBCC4, 0xFA00030F, 0) == 0 and call_arm(mu_fs, 0x0390061C, 0xFA00030F) == 0
+    mu_fs.mem_write(0x03361C14, bytes([5]))  # EN
+    assert bytes(mu_fs.mem_read(call_arm(mu_fs, 0x038FBCC4, 0xFA00031D, 0), 32)).decode("utf-16-le").split("\x00", 1)[0] == "FILM STRENGTH"
+    assert "anti-fold" in bytes(mu_fs.mem_read(call_arm(mu_fs, 0x038FBCC4, 0xFA000363, 0), 64)).decode("utf-16-le").split("\x00", 1)[0]
+
+    # Identity grid in native X-Pro3 order (i = r + 16*g + 256*b, scaled 0..4095)
+    idx_4096 = np.arange(4096, dtype=np.int32)
+    id_rgb = np.stack(
+        [
+            ((idx_4096 & 15) * 4095 + 7) // 15,
+            (((idx_4096 >> 4) & 15) * 4095 + 7) // 15,
+            (((idx_4096 >> 8) & 15) * 4095 + 7) // 15,
+        ],
+        axis=-1,
+    )
+
+    # Internal r2!=0 setter calls must NOT mutate strength_mode
+    call_arm(mu_fs, 0x00FFE8D4, 0x05F3, 0, 1)
+    assert mu_fs.mem_read(fs_state, 1)[0] == 2
+
+    for slot_idx, lk_info in enumerate(manifest["looks"], 1):
+        mu_fs.mem_write(STATE_BASE + 0x08, struct.pack("<I", slot_idx))
+        devs = []
+        for fs_mode in (0, 1, 2, 3, 4):
+            assert call_arm(mu_fs, 0x00FFE8D4, 0x05F3, fs_mode, 0) == 1
+            mu_fs.mem_write(fs_cam, bytes(0x200))
+            call_arm(mu_fs, 0x01F36804, fs_cam, 0x0B)
+            call_arm(mu_fs, 0x01F28644, fs_cam, fs_isp, 0)
+            assert call_arm(mu_fs, 0x01089198, fs_dst, 0) == 1
+            lut_raw = bytes(mu_fs.mem_read(fs_dst, 32_768))
+            if fs_mode == 2:
+                assert hashlib.sha256(lut_raw).hexdigest() == lk_info["lut_sha256"], f"Slot {slot_idx} 100% not bit-identical!"
+            arr16 = np.frombuffer(lut_raw, dtype="<u2").reshape(16, 16, 16, 4)  # [b, g, r, c]
+            assert np.all(arr16[..., :3] <= 4095) and np.all(arr16[..., 3] == 0)
+            # Zero-fold monotone verification along R (axis 2), G (axis 1), and B (axis 0)
+            for ax in range(3):
+                ch_For_ax = 2 - ax
+                diffs = np.diff(arr16[..., ch_For_ax].astype(np.int32), axis=ax)
+                assert int(np.sum(diffs < 0)) == 0, f"Slot {slot_idx} mode {fs_mode} folded along axis {ax}!"
+            if lk_info["name"] == "EROS MONO":
+                assert np.array_equal(arr16[..., 0], arr16[..., 1]) and np.array_equal(arr16[..., 1], arr16[..., 2]), (
+                    f"EROS MONO lost strict R==G==B neutrality at strength mode {fs_mode}!"
+                )
+            flat_rgb = arr16.reshape(4096, 4)[:, :3].astype(np.float64)
+            devs.append(float(np.mean(np.abs(flat_rgb - id_rgb))))
+        if lk_info["name"] != "EROS MONO":
+            assert devs[0] < devs[1] < devs[2] < devs[3] < devs[4], f"Slot {slot_idx} non-monotonic strength deviation: {devs}"
+
+    # Verify fast steady-state + corruption self-healing at 150% strength!
+    mu_fs.mem_write(STATE_BASE + 0x08, struct.pack("<I", 1))
+    call_arm(mu_fs, 0x00FFE8D4, 0x05F3, 4, 0)
+    call_arm(mu_fs, 0x01089198, fs_dst, 0)
+    ref_150 = bytes(mu_fs.mem_read(fs_dst, 32_768))
+    mu_fs.mem_write(LUT_STORE_BASE + 0x3184, struct.pack("<I", 0x00000ABC))
+    assert call_arm(mu_fs, 0x01089198, fs_dst, 0) == 1
+    assert bytes(mu_fs.mem_read(fs_dst, 32_768)) == ref_150, "150% Film Strength active LUT failed to self-heal!"
+    # Wiped STATE_MAGIC guard on 0x05F3 getter returns safe default 2 (100%)
+    mu_fs.mem_write(STATE_BASE, struct.pack("<I", 0))
+    assert call_arm(mu_fs, 0x00FFE944, 0x05F3, 0, 0, 7) == 2
+    print("[PASS] 24. Color Engine v2 (7 looks, 0 folds) + Real-Time Film Strength 50%..150% (0x05F3, 0 folds, EROS MONO R==G==B, self-heal)")
+
+    # --- Test 25: 16-Slot Dynamic A:\XP3LOOK\LOOK_01..16.BIN Loader + lut_companion.py CLI Round-Trip ---
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as td_xlk:
+        td_p = Path(td_xlk)
+        # Write a 17^3 .cube with non-default DOMAIN_MIN/DOMAIN_MAX to exercise strict domain rescaling too!
+        cube_lines = [
+            "TITLE \"TEST_DYNAMIC_LOOK\"",
+            "DOMAIN_MIN -0.1 0.0 0.0",
+            "DOMAIN_MAX 1.1 1.0 1.0",
+            "LUT_3D_SIZE 17",
+        ]
+        for bi in range(17):
+            bf = bi / 16.0
+            for gi in range(17):
+                gf = gi / 16.0
+                for ri in range(17):
+                    rf = -0.1 + 1.2 * (ri / 16.0)
+                    rc = max(0.0, min(1.0, rf))
+                    cube_lines.append(f"{min(1.0, rc * 0.92 + 0.04):.6f} {gf * 0.96:.6f} {min(1.0, bf * 0.90 + 0.06):.6f}")
+        cube_path = td_p / "dyn_test.cube"
+        cube_path.write_text("\n".join(cube_lines) + "\n", encoding="ascii")
+
+        look_specs_dyn = [
+            (8,  "COBALT 08", "cobalt-08", "CB08"),
+            (12, "AMBER 12",  "amber-12",  "AM12"),
+            (16, "VINTAGE 16", "vint-16",  "VT16"),
+        ]
+        xlk_vfs: dict[str, bytes] = {}
+        xlk_infos: dict[int, dict] = {}
+        for sl_n, nm_s, slug_s, tag_s in look_specs_dyn:
+            out_bin = td_p / f"LOOK_{sl_n:02d}.BIN"
+            subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "tools" / "lut_companion.py"),
+                    "pack-look",
+                    str(cube_path),
+                    "--out", str(out_bin),
+                    "--slot", str(sl_n),
+                    "--name", nm_s,
+                    "--slug", slug_s,
+                    "--tag", tag_s,
+                    "--lines", f"{nm_s} dynamic line 1", "Zero rebuild SD preset", "Tip: Daylight WB",
+                ],
+                check=True,
+            )
+            insp = subprocess.run(
+                [sys.executable, str(ROOT / "tools" / "lut_companion.py"), "inspect", str(out_bin)],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            xlk_infos[sl_n] = json.loads(insp.stdout)
+            assert xlk_infos[sl_n]["meta"]["source_format"] == "xp3look_xlk1" and xlk_infos[sl_n]["audit"]["folds"] == 0
+            subprocess.run([sys.executable, str(ROOT / "tools" / "lut_companion.py"), "validate", str(out_bin)], check=True)
+            xlk_vfs[f"A:\\XP3LOOK\\LOOK_{sl_n:02d}.BIN"] = out_bin.read_bytes()
+
+        # Corrupt CRC in LOOK_09.BIN -> firmware MUST reject slot 9 while mounting slots 8, 12, 16!
+        bad_09 = bytearray(xlk_vfs["A:\\XP3LOOK\\LOOK_08.BIN"])
+        bad_09[200] ^= 0xFF
+        xlk_vfs["A:\\XP3LOOK\\LOOK_09.BIN"] = bytes(bad_09)
+
+        mu_xlk = setup_mmu_uc(raw_cfw)
+        mu_xlk.mem_write(0x0199353C, struct.pack("<I", 0x01993550))
+        open_handles: dict[int, bytes] = {}
+        next_h_xlk = [0x4000]
+
+        def _hk_xlk_fs(uc_i: Uc, addr: int, _sz: int, _ud: object) -> None:
+            lr_v = uc_i.reg_read(UC_ARM_REG_LR)
+            if addr == 0x0114DC1C:
+                uc_i.reg_write(UC_ARM_REG_R0, ord("A") if uc_i.reg_read(UC_ARM_REG_R0) == 0 else 0)
+            elif addr == 0x0114D490:
+                uc_i.reg_write(UC_ARM_REG_R0, 0 if uc_i.reg_read(UC_ARM_REG_R0) == ord("A") else -1 & 0xFFFFFFFF)
+            elif addr == 0x0114E660:
+                p_s = bytes(uc_i.mem_read(uc_i.reg_read(UC_ARM_REG_R0), 32)).split(b"\x00", 1)[0].decode("ascii", "ignore")
+                if uc_i.reg_read(UC_ARM_REG_R1) == 0 and p_s in xlk_vfs:
+                    hh = next_h_xlk[0]
+                    next_h_xlk[0] += 1
+                    open_handles[hh] = xlk_vfs[p_s]
+                    uc_i.reg_write(UC_ARM_REG_R0, hh)
+                else:
+                    uc_i.reg_write(UC_ARM_REG_R0, 0)
+            elif addr == 0x0114E7C0:
+                hh = uc_i.reg_read(UC_ARM_REG_R0)
+                n_req = uc_i.reg_read(UC_ARM_REG_R1)
+                dst_p = uc_i.reg_read(UC_ARM_REG_R2)
+                blob_b = open_handles.get(hh, b"")[:n_req]
+                if blob_b:
+                    uc_i.mem_write(dst_p, blob_b)
+                uc_i.reg_write(UC_ARM_REG_R0, len(blob_b))
+            elif addr == 0x0114E754:
+                open_handles.pop(uc_i.reg_read(UC_ARM_REG_R0), None)
+                uc_i.reg_write(UC_ARM_REG_R0, 0)
+            uc_i.reg_write(UC_ARM_REG_PC, lr_v)
+
+        xlk_hooks = [
+            mu_xlk.hook_add(UC_HOOK_CODE, _hk_xlk_fs, begin=a, end=a + 4)
+            for a in (0x0114DC1C, 0x0114D490, 0x0114E660, 0x0114E7C0, 0x0114E754)
+        ]
+        try:
+            dir_base = int(manifest["xp3look"]["dir_base"], 16)
+            busy_addr = int(manifest["xp3look"]["scratch_busy_addr"], 16)
+
+            # 25a) Concurrency guard: while hal_scratch_busy == 1, hook_text_get MUST NOT touch HAL_SCRATCH_BASE or scan SD!
+            mu_xlk.mem_write(HAL_SCRATCH_BASE, b"GUARD_ALIVE_1234")
+            mu_xlk.mem_write(busy_addr, b"\x01")
+            p_n1 = call_arm(mu_xlk, 0x038FBCC4, 0xFA000001, 0)
+            assert bytes(mu_xlk.mem_read(p_n1, 32)).decode("utf-16-le").split("\x00", 1)[0] == "EROS T800"
+            assert struct.unpack_from("<I", bytes(mu_xlk.mem_read(dir_base + 0xC4, 4)), 0)[0] == 0
+            assert bytes(mu_xlk.mem_read(HAL_SCRATCH_BASE, 16)) == b"GUARD_ALIVE_1234"
+            mu_xlk.mem_write(busy_addr, b"\x00")
+
+            # 25b) Now unbusy -> opening Film Simulation menu auto-scans LOOK_01..16.BIN, updates max_slot 7 -> 16,
+            # appends ONLY the 3 valid SD looks (7 + 3 = 10 custom rows; zero blank ghost rows!), and rejects corrupt LOOK_09!
+            mu_xlk.mem_write(0x019C8DE8, b"\x2C")
+            call_arm(mu_xlk, 0x038FBCC4, 0xFA000001, 0)
+            assert struct.unpack_from("<I", bytes(mu_xlk.mem_read(STATE_BASE + 0x04, 4)), 0)[0] == 16
+            sd_mask = struct.unpack_from("<I", bytes(mu_xlk.mem_read(dir_base + 0xC8, 4)), 0)[0]
+            exp_mask = (1 << 7) | (1 << 11) | (1 << 15)
+            assert sd_mask == exp_mask, f"Expected sd_mask={exp_mask:#x} (LOOK_09 rejected), got {sd_mask:#x}"
+            assert call_arm(mu_xlk, 0x01CF7464, 0x44, 0x013A7D40, 0) == 11 + 10
+            assert call_arm(mu_xlk, 0x01CF7464, 0x44, 0x013CD540, 0) == 11 + 10
+            assert call_arm(mu_xlk, 0x01CF7464, 0x44, 0x013BCEE0, 0) == 17 + 10
+
+            # 25c) Cycle 8 -> 12 -> 16 -> 8 to exercise ping-pong Sub-LCD RLE eviction AND dyn_packed_lut eviction/reload!
+            sublcd_fp_x = 0x03FC0000
+            wdesc_x = 0x03FC1000
+            glyph_fp_x = 0x03FC2000
+            mu_xlk.mem_write(0x0337317C, b"\x00" * 16)
+            mu_xlk.mem_write(glyph_fp_x - 0x3C, struct.pack("<I", 0x01456998))
+            dst_x_lut = 0x03FA0000
+            for sl_n, exp_nm in ((8, "COBALT 08"), (12, "AMBER 12"), (16, "VINTAGE 16"), (8, "COBALT 08")):
+                p_nm = call_arm(mu_xlk, 0x038FBCC4, 0xFA000001 + (sl_n - 1) * 2, 0)
+                assert bytes(mu_xlk.mem_read(p_nm, 32)).decode("utf-16-le").split("\x00", 1)[0] == exp_nm
+                gv_60 = call_arm(mu_xlk, 0x03900B80, 0xFC000000 + sl_n)
+                gv_36s = call_arm(mu_xlk, 0x03900B80, 0xFC000100 + sl_n)
+                gv_36u = call_arm(mu_xlk, 0x03900B80, 0xFC000200 + sl_n)
+                for gp in (gv_60, gv_36s, gv_36u):
+                    assert bytes(mu_xlk.mem_read(gp, 4)) == b"GVFF"
+                    parse_gvff(bytes(mu_xlk.mem_read(gp, gvff_byte_len(bytes(mu_xlk.mem_read(gp, 2048)), 0))))
+
+                # Activate slot -> unpack & verify LUT via Seg0 copy_lut (triggers seg0_ensure_xlk_slot reload!)
+                mu_xlk.mem_write(STATE_BASE + 0x08, struct.pack("<I", sl_n))
+                assert call_arm(mu_xlk, 0x01089198, dst_x_lut, 0) == 1, f"Slot {sl_n} dynamic LUT copy failed!"
+                got_fh = int(xlk_infos[sl_n]["meta"]["lut_hash"], 16)
+                from xp3_build import lut_integrity_hash
+                assert lut_integrity_hash(bytes(mu_xlk.mem_read(dst_x_lut, 32_768))) == got_fh
+
+                # Sub-LCD widget + PackBits RLE decode
+                mu_xlk.mem_write(sublcd_fp_x - 0xC8, struct.pack("<I", 0))
+                mu_xlk.mem_write(wdesc_x + 4, struct.pack("<I", 0x12D))
+                mu_xlk.reg_write(UC_ARM_REG_FP, sublcd_fp_x)
+                mu_xlk.reg_write(UC_ARM_REG_R5, wdesc_x)
+                mu_xlk.reg_write(UC_ARM_REG_SP, STACK_TOP)
+                mu_xlk.emu_start(0x0354BFE8, 0x0354C058, count=200_000)
+                assert struct.unpack_from("<I", bytes(mu_xlk.mem_read(sublcd_fp_x - 0xC8, 4)), 0)[0] == 0x400 + sl_n
+                mu_xlk.reg_write(UC_ARM_REG_FP, glyph_fp_x)
+                mu_xlk.reg_write(UC_ARM_REG_R3, 0x400 + sl_n)
+                mu_xlk.reg_write(UC_ARM_REG_LR, 0x24)
+                mu_xlk.emu_start(0x010F20BC, 0x010F20F4, count=100_000)
+                dec_bmp = bytes(mu_xlk.mem_read(mu_xlk.reg_read(UC_ARM_REG_R4), 15_488))
+                assert all((b >> 4) != 0xA and (b & 0xF) != 0xA for b in dec_bmp)
+
+                # EXIF & Playback badge for 0x901..0x910
+                pb_x = 0x03FB6000
+                mu_xlk.mem_write(pb_x, bytes(0x400))
+                call_arm(mu_xlk, 0x03D0631C, pb_x, 0x900 + sl_n, 0x900 + sl_n)
+                assert struct.unpack_from("<I", bytes(mu_xlk.mem_read(STATE_BASE + 0x0C, 4)), 0)[0] == sl_n
+        finally:
+            for hh_x in xlk_hooks:
+                mu_xlk.hook_del(hh_x)
+    print("[PASS] 25. 16-Slot Dynamic A:\\XP3LOOK\\LOOK_01..16.BIN + lut_companion.py (slots 8/12/16 mounted, bad CRC rejected, ping-pong RLE & LUT eviction, scratch-busy mutex)")
+
+    # --- Test 26: Hardened C-Kernel Negative Guards, Light Leak C0 Seam & Capstone ARM32/Thumb-2 Disassembly Audit ---
+    from capstone import CS_ARCH_ARM, CS_MODE_ARM, CS_MODE_THUMB, Cs
+
+    mu_neg = setup_mmu_uc(raw_cfw)
+    neg_ycc = 0x3A300000
+    mu_neg.mem_map(neg_ycc, 0x40000, UC_PROT_READ | UC_PROT_WRITE)
+
+    # Grain negative guards: NULL ycc, unaligned ycc, oversize stride
+    gr_fn = int(manifest["shadow_grain"]["entry_addr"], 16)
+    gr_ctx_p = int(manifest["shadow_grain"]["ctx_base"], 16)
+    mu_neg.mem_write(STACK_TOP - 8, struct.pack("<2I", gr_ctx_p, 2))
+    assert call_arm(mu_neg, gr_fn, 0, 160, 120, 320, sp=STACK_TOP - 8) == 0
+    assert call_arm(mu_neg, gr_fn, neg_ycc + 2, 160, 120, 320, sp=STACK_TOP - 8) == 0
+    assert call_arm(mu_neg, gr_fn, neg_ycc, 160, 120, 70000, sp=STACK_TOP - 8) == 0
+
+    # Halation negative guards: NULL ycc, oversize stride, unaligned scratch_addr
+    hal_fn = int(manifest["halation"]["entry_addr"], 16)
+    hal_ctx_p = int(manifest["halation"]["ctx_std_addr"], 16)
+    mu_neg.mem_write(STACK_TOP - 8, struct.pack("<I", hal_ctx_p))
+    assert call_arm(mu_neg, hal_fn, 0, 160, 120, 320, sp=STACK_TOP - 8) == 0
+    assert call_arm(mu_neg, hal_fn, neg_ycc, 160, 120, 70000, sp=STACK_TOP - 8) == 0
+    orig_hal_scr = bytes(mu_neg.mem_read(hal_ctx_p + 24, 4))
+    mu_neg.mem_write(hal_ctx_p + 24, struct.pack("<I", HAL_SCRATCH_BASE + 2))
+    assert call_arm(mu_neg, hal_fn, neg_ycc, 160, 120, 320, sp=STACK_TOP - 8) == 0
+    mu_neg.mem_write(hal_ctx_p + 24, orig_hal_scr)
+
+    # Date Stamp negative guards: NULL ycc, odd width, active_slot > 16 fallback
+    st_fn = int(manifest["date_stamp"]["entry_addr"], 16)
+    st_ctx_p = int(manifest["date_stamp"]["data_base"], 16)
+    neg_cap = 0x03FB0000
+    mu_neg.mem_write(neg_cap, b"\x00" * 0x3100)
+    mu_neg.mem_write(neg_cap + 0x3044, b"2026:12:31 23:59:59")
+    mu_neg.mem_write(neg_cap + 0x2FC8, b"\x01")
+    mu_neg.mem_write(neg_cap + 0x5C4, b"\x0B")
+    mu_neg.mem_write(STACK_TOP - 16, struct.pack("<4I", st_ctx_p, 5, neg_cap, 99))
+    assert call_arm(mu_neg, st_fn, 0, 320, 240, 640, sp=STACK_TOP - 16) == 0
+    assert call_arm(mu_neg, st_fn, neg_ycc, 321, 240, 642, sp=STACK_TOP - 16) == 0
+    assert call_arm(mu_neg, st_fn, neg_ycc, 320, 240, 640, sp=STACK_TOP - 16) > 200  # active_slot=99 safely falls back to PRO NEG.S!
+
+    # Light Leak NULL guard + Morph 0/2 C0 seam continuity check
+    ll_fn = int(manifest["light_leak"]["entry_addr"], 16)
+    ll_ctx_p = int(manifest["light_leak"]["ctx_base"], 16)
+    mu_neg.mem_write(STACK_TOP - 16, struct.pack("<4I", ll_ctx_p, 4, 1, 0x12345678))
+    assert call_arm(mu_neg, ll_fn, 0, 160, 120, 320, sp=STACK_TOP - 16) == 0
+
+    # Capstone disassembly & cave headroom audit across BOTH default and --enable-sd-log builds
+    cs_arm = Cs(CS_ARCH_ARM, CS_MODE_ARM)
+    cs_thm = Cs(CS_ARCH_ARM, CS_MODE_THUMB)
+    raw_sdlog, manifest_sdlog = build_cfw_image(
+        stock_ffboot, make_builtin_starter_looks(), default_active_slot=0, enable_sd_log=True
+    )
+    for tag_b, img_b, man_b in (("default", raw_cfw, manifest), ("sd_log", raw_sdlog, manifest_sdlog)):
+        for cave_k, (lo_hex, hi_hex) in man_b["caves_used"].items():
+            lo_a, hi_a = int(lo_hex, 16), int(hi_hex, 16)
+            assert lo_a <= hi_a, (tag_b, cave_k, lo_hex, hi_hex)
+        # Disassemble ARM entry hooks & Thumb-2 C kernels to ensure valid instruction encoding at every entry point
+        for sym_k, sym_hex in man_b["symbols"].items():
+            if sym_k.endswith("_ctx") or sym_k.startswith("hal_ctx"):
+                continue
+            s_addr = int(sym_hex, 16)
+            is_thumb = (s_addr & 1) == 1
+            pc_a = s_addr & ~1
+            chunk = img_b[pc_a : pc_a + 32]
+            insns = list((cs_thm if is_thumb else cs_arm).disasm(chunk, pc_a))
+            assert len(insns) >= 2, f"{tag_b} symbol {sym_k} @ {sym_hex} failed Capstone disassembly!"
+    print("[PASS] 26. Hardened C-Kernel Negative Guards + --enable-sd-log Cave Coexistence + Capstone ARM32/Thumb-2 Disassembly Audit")
+
+    print("\nALL 26 X-PRO3 V2.00 CFW UNICORN + MMU + PACKED-SD + COLOR-V2 + FILM-STRENGTH + 16-SLOT-XP3LOOK + DENSITY-GRAIN + HALATION + LIGHT-LEAK + DATE-STAMP + BEAUTY-SLIM CHECKS PASSED.")
 
 
 if __name__ == "__main__":

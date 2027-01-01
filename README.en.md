@@ -10,7 +10,7 @@
 >
 > **Chinese Notice (Primary):** [LEGAL.zh-CN.md](LEGAL.zh-CN.md) | **English Terms:** [LEGAL.md](LEGAL.md) | **Safety & Recovery:** [SAFETY.zh-CN.md](SAFETY.zh-CN.md) / [SAFETY.md](SAFETY.md)
 >
-> 1. **GRATUITOUS SHARING · NO RESALE / NO COMMERCIAL USE:** Shared **free of charge** without forming any sales or service contract. Original image kernels, build orchestrator, pure Python tools, and tests (`src/`, `tools/xp3_build.py`, `tools/sublcd_filmbox.py`, `tools/recipe_io.py`, `tools/gvff_codec.py`, `tests/`) are licensed under **`PolyForm-Noncommercial-1.0.0 AND LicenseRef-MITNC-1.0`** (`LICENSES/`). **Selling firmware packs, paid downloads, preloaded SD cards, paid flashing/remote services, paywalled tips, or commercial plugins is strictly prohibited**, as is impersonating `Xp3 EROS` to distribute tampered builds.
+> 1. **GRATUITOUS SHARING · NO RESALE / NO COMMERCIAL USE:** Shared **free of charge** without forming any sales or service contract. Original image kernels, build orchestrator, pure Python tools, and tests (`src/`, `tools/xp3_build.py`, `tools/color_engine_v2.py`, `tools/lut_companion.py`, `tools/sublcd_filmbox.py`, `tools/recipe_io.py`, `tools/gvff_codec.py`, `tests/`) are licensed under **`PolyForm-Noncommercial-1.0.0 AND LicenseRef-MITNC-1.0`** (`LICENSES/`). **Selling firmware packs, paid downloads, preloaded SD cards, paid flashing/remote services, paywalled tips, or commercial plugins is strictly prohibited**, as is impersonating `Xp3 EROS` to distribute tampered builds.
 > 2. **NO ANTHROPIC / CLAUDE / CLAUDE CODE (`MITNC-1.0`):** Per [`LICENSES/MITNC-1.0.txt`](LICENSES/MITNC-1.0.txt) (`https://github.com/the-shop/mitnc`), **Anthropic, PBC, its affiliates, crawlers (`ClaudeBot`, `Claude-Web`, `Claude-User`, `Claude-SearchBot`, `anthropic-ai`), training/evaluation pipelines, Claude, and Claude Code are excluded from all rights** (including express EU DSM Art. 4(3) TDM opt-out). Upstream loader layers and standalone packing CLIs (`assets/loader/`, `tools/fast_sd_pack.py`, `tools/recovery_unpack.py`) remain strictly **`GPL-2.0-only`** (`LICENSE`) and are invoked strictly as separate `subprocess` CLIs. Locally compiled `FFINIT.BIN` / `FFBOOT.BIN` images are for **personal non-commercial local use only — do NOT redistribute or sell**.
 > 3. **DEVICE LIMIT · OFFICIAL PROHIBITION · BRICK & VOID WARRANTY:** **FUJIFILM X-Pro3 official firmware `v2.00` ONLY** — never use on other bodies/versions and never hot-pull cards or cut power while writing. FUJIFILM officially prohibits unofficial firmware; running this experimental code may cause crashes, black screens, power drain, SD corruption, **bricking**, and **voided warranty / refused repair**. Completely independent; not affiliated with or endorsed by FUJIFILM Corporation or any camera/film brand.
 > 4. **UNKNOWN RISKS & THIRD-PARTY AI TOOLS:** Experimental research code **may contain undiscovered bugs and edge-case risks** (batch variance, low-battery/cold brownouts, UI glitches). Any misoperation, accidental drive formatting, or data loss caused by **third-party AI assistants, scripts, or disk utilities** is solely the user's responsibility.
@@ -22,7 +22,13 @@
 
 ---
 
-**Xp3 EROS** is a **clean-room, SD-boot, volatile RAM-only** experimental custom firmware toolchain for **FUJIFILM X-Pro3 (`v2.00`)**. **Never writes internal Flash** — remove the SD card and battery-pull cold-boot to return cleanly to stock firmware.
+**Xp3 EROS** is a **clean-room, SD-boot, volatile RAM-only** custom imaging firmware and companion toolchain for **FUJIFILM X-Pro3 (`v2.00`)**. **Never writes internal Flash** — remove the SD card and battery-pull cold-boot to return cleanly to stock firmware.
+
+Core highlights of this release:
+- **Color Engine v2 & Upgraded X-Pro3 LUT Conversion Tool**: Re-calibrated against the **median baseline of ColorChecker RAW captures contributed by 10 independent testers**, paired with an upgraded X-Pro3-tailored 12-bit 3D LUT conversion and packaging tool (`tools/lut_companion.py`) for cleaner skin tones, clearer shadow separation, and more accurate color response;
+- **Better Zero-Grid Optical Silver-Halide Grain**: Models continuous negative optical density through a smooth H&D curve for organic, natural shadow/midtone silver clumps and clean, mud-free highlights — **zero repeating tiles and zero `2×2` grid artifacts**; enabling `SILVER GRAIN` in `I.Q.` **automatically takes over and turns off stock digital Grain Effect (no manual toggle required)** and restores your stock setting when turned off;
+- **5-Step Real-Time Film Strength (`50%–150%`)**: Adjust any custom film look live in `I.Q.` (`50% / 75% / 100% / 125% / 150%`) with 3-axis monotone anti-fold protection and strict zero-chroma neutrality on monochrome looks;
+- **16-Slot Dynamic Architecture + Zero-Rebuild `XP3LOOK` SD Loader**: Expands from 7 fixed slots to **16 custom slots** (7 built-in trademark-free looks + plug-and-play `A:\XP3LOOK\LOOK_01..16.BIN` SD card packages bundling 12-bit LUTs, `176×176` Sub-LCD film boxes, and OpenVG dial icons without rebuilding firmware).
 
 ---
 
@@ -44,53 +50,72 @@ I own a FUJIFILM X-Pro3 (official firmware v2.00). Please walk me step by step t
 Hard rule: NEVER automatically format any disk or delete DCIM/FFDB, and stop immediately if any check fails.
 ```
 
-### 2. Mount Custom `.cube` Presets
+### 2. Pack Zero-Rebuild `XP3LOOK` SD Presets (Recommended · Up to 16 Slots)
+
+```text
+Using my local Xp3-EROS checkout, run tools/lut_companion.py pack-look to convert my .cube or HaldCLUT .png into a plug-and-play LOOK_08.BIN SD preset (choosing slot 1..16, display name, 4-char badge tag, and bilingual 3-line descriptions), verify zero folds and 32-bit integrity checksums with inspect and validate, and show me how to copy it to XP3LOOK\LOOK_08.BIN on the SD card without rebuilding firmware. Do not commit or upload my private LUT files.
+```
+
+### 3. Mount Custom `.cube` Presets at Build Time
 
 ```text
 Using my local Xp3-EROS checkout, follow examples/looks_template.json and tools/xp3_build.py to mount my .cube files via --extra-luts-json (with bilingual 3-line descriptions), rebuild, and run verify_unicorn.py. Do not commit or upload my .cube files.
 ```
 
-### 3. Build a Stock Recovery Card (Rescue v2)
+### 4. Build a Stock Recovery Card (Rescue v2)
 
 ```text
 Following Section 7 of SAFETY.md in Xp3-EROS, use tools/recovery_unpack.py with my local official FWUP0021.DAT (v2.00) and fujimod templates to generate Rescue v2 files under build/recovery-card, then explain manual copy and hold DISP/BACK + ON recovery steps.
 ```
 
-### 4. Adapt / Customize Menu Strings for Your Camera Language
+### 5. Adapt / Customize Menu Strings for Your Camera Language
 
 ```text
 Using my local Xp3-EROS checkout, my X-Pro3 UI language is set to <YOUR LANGUAGE, e.g. English / Japanese / Traditional Chinese>.
-Please inspect the language fallback logic and UTF-16LE string tables in tools/xp3_build.py (LEAK_TEXT_EN_BASE, BEAUTY_DESC_EN_BASE, desc_en, and examples/looks_template.json) and adapt the menu text for my language:
+Please inspect the language fallback logic and UTF-16LE string tables in tools/xp3_build.py (LEAK_TEXT_EN_BASE, BEAUTY_DESC_EN_BASE, GRAIN_DESC_EN_BASE, STRENGTH_DESC_EN_BASE, and examples/looks_template.json) and adapt the menu text for my language:
 1. Strictly preserve every fixed byte-length slot limit and camera font-pack compatibility (pure ASCII English is guaranteed glitch-free across all language packs; verify native glyph coverage before using non-ASCII scripts);
 2. Rebuild build/sd locally and run tests/verify_unicorn.py (confirming Test #21 multi-language & FONT_BIG5.FDL isolation passes).
 ```
 
 ---
 
-## Key Features (Build #46 · 10 Modules)
+## Key Features (12 Modules)
 
-- **1. 7 Original 12-bit 3D LUTs & Trademark-Free Sub-LCD Boxes**: Natively integrated across Live View, I.Q. / Fn / Q menus, JPEG capture, and in-camera RAW conversion, with bilingual descriptions, custom EXIF tags, trademark-free `176×176` 4bpp Sub-LCD art, isolation from Movie/BKT and `$BACKUP`, plus `--extra-luts-json` custom `.cube` mounting.
-- **2. Independent 5-Aspect Expansion (`3:2` / `16:9` / `1:1` / `4:3` / `65:24`)**: Preserves native `16:9`, unlocks `4:3 (23M)`, and adds `65:24 (14M)` panoramic framing; synchronized EVF / LCD / OVF BrightFrame / ERF guides, calibrated 4:3 AF boxes, and JPEG crops protected by pure-RAM shadow locks (zero NVRAM pollution).
-- **3. Physical Red Halation v3 + 4-Mode I.Q. Switch (Build #41)**: 16-bit linear TIR/DIR highlight red bloom without yellow cast, controlled via **`HALATION` (`AUTO / OFF / WEAK / STRONG`)** in `I.Q.` — `AUTO` enables standard halation on `EROS T800` / `SOLAR 800` (Slot 1/2); `WEAK` / `STRONG` apply across all stock and custom films, automatically skipping in-camera RAW conversion.
-- **4. Zero-Grid Infinite-Period Silver Grain (Builds #42–#46, Upgraded)**: Inspired by the physical density model of [`spektrafilm`](https://github.com/andreavolpato/spektrafilm), perturbs negative **optical density (`D_neg`)** and remaps through a smooth **H&D print S-curve** with **zero hard luminance thresholds or boundary seams**. Build #46 replaces repeating tiles and `2×2` block copies with **stateless dual-angle rotated Smoothstep Gaussian lattices (`2.35 px / +23°` + `1.35 px / -37°`) + per-pixel `1 px` Gaussian hash** (**infinite period, `odd/even ≈ 1.00×`, `max|AC| < 0.02`**). Controlled via **`SILVER GRAIN` (`OFF / FINE / CINE / COARSE / PUSH`)** in `I.Q.`, **automatically disabling stock Grain Effect (and guarding recipe recalls) while active, and restoring it when set back to `OFF`**. Runs after halation/light leak and before date stamp.
-- **5. 35mm Photochemical Light Leak**: 6 physical morphologies × 4 optical palettes with plain-language bilingual I.Q. menus, deterministic per-shot seeding across preview and main JPEGs, automatic aspect-mask clipping, and `.RAF` left untouched.
-- **6. 7 Optical Date & Film Stamps**: 7 trademark-free data-back styles, auto-adapting to horizontal/vertical orientation, aspect ratios, and the full 20-entry film-name table.
-- **7. Portrait Beauty, Face-Box Slim & CCD Slim**: 4 pure-RAM offline modes (`SKIN SOFT` / `SKIN GLOW` / `FACE SLIM` / `CCD SLIM`) using transient face rectangles only — zero biometrics extracted, stored, or sent.
-- **8. Optional Slot-Linked IQ Recipes (Default OFF)**: Leaves stock parameters untouched unless opted in via `--recipe-mode 1|2` or `XP3RCP.BIN` (12-way WB Shift auto-recall with full `C1..C7` isolation).
-- **9. Lower Power Drain & Higher Efficiency (34× Faster Guard)**: Steady-state LUT integrity self-healing reduced from ~`49,000` to **`1,431` ARM instructions (34× faster)**; default lean builds perform **0 background SD write I/O** to eliminate log-write battery drain, plus anti-spin-trap hardening on boot and playback paths.
-- **10. Multi-Language Architecture & 23-Test Regression Suite (Hardware Testing Scope)**: **All physical on-camera hardware development and testing were conducted on Simplified Chinese UI (`FONT_GB.FDL`)**. Non-Simplified-Chinese UI languages (English / LATIN, Traditional Chinese / BIG5, Japanese / JIS, etc.) automatically fall back to pure-ASCII English strings, clear `FONT_BIG5.FDL` RAM with build-time zero-overlap assertions, and pass **Unicorn ARM + MMU Tests #21–#23**, but **have not yet been individually verified on physical cameras set to those UI languages**. Users on other languages can use the automatic ASCII English fallback or follow Prompt #4 above to customize menu strings during local build and verify via `verify_unicorn.py`.
+- **1. Color Engine v2 & 7 Re-Calibrated 12-bit 3D LUTs**: Re-calibrated using the **median ColorChecker RAW response from 10 independent testers** and an upgraded X-Pro3 12-bit LUT conversion pipeline for zero tonal folds, cleaner skin tones, and clearer shadows/highlights across Live View, I.Q. / Fn / Q menus, JPEG capture, and in-camera RAW conversion, complete with bilingual descriptions, custom EXIF tags (`0x901..0x910`), and trademark-free `176×176` 4bpp Sub-LCD art.
+- **2. 16-Slot Dynamic Architecture + Zero-Rebuild `XP3LOOK` SD Loader + `lut_companion.py`**: Expands custom looks to **16 slots** (7 built-in RAM presets + `A:\XP3LOOK\LOOK_01..16.BIN` SD hot-override/extension). `tools/lut_companion.py` converts `.cube` (including custom `DOMAIN_MIN`/`DOMAIN_MAX`) and HaldCLUT `.png` LUTs into `28,672 B` integrity-checked `XLK1` packages with auto-generated Sub-LCD film boxes, OpenVG canisters, and Date Stamp labels.
+- **3. 5-Step Real-Time Film Strength (`50% / 75% / 100% / 125% / 150%`)**: Live **`FILM STRENGTH`** control in `I.Q.` (default `100%`), reusing the active 32 KiB LUT buffer in place (zero extra large RAM footprint) with 3-axis monotone anti-fold clamping at `125%`/`150%` and strict `R == G == B` zero-chroma preservation on monochrome presets.
+- **4. Better Zero-Grid Infinite-Period Silver-Halide Grain**: Perturbs negative **optical density (`D_neg`)** through a smooth **H&D print S-curve** with **zero hard luminance thresholds**; stateless dual-angle rotated Smoothstep Gaussian lattices + per-pixel Gaussian hashing eliminate repeating tiles and `2×2` grid artifacts (`odd/even ≈ 1.00×`, `max|AC| < 0.02`) while keeping highlights clean and mud-free. Controlled via **`SILVER GRAIN` (`OFF / FINE / CINE / COARSE / PUSH`)** in `I.Q.` with clear **`Auto Stock OFF`** labels — **wrapping stock Grain Effect takeover and restoration in a full firmware property transaction**.
+- **5. Independent 5-Aspect Expansion (`3:2` / `16:9` / `1:1` / `4:3` / `65:24`)**: Preserves native `16:9`, unlocks `4:3 (23M)`, and adds `65:24 (14M)` panoramic framing; synchronized EVF / LCD / OVF BrightFrame / ERF guides, calibrated 4:3 AF boxes, and JPEG crops protected by pure-RAM shadow locks (zero NVRAM pollution).
+- **6. Physical Red Halation v3 + 4-Mode I.Q. Switch**: 16-bit linear TIR/DIR highlight red bloom without yellow cast, controlled via **`HALATION` (`AUTO / OFF / WEAK / STRONG`)** in `I.Q.` — `AUTO` enables standard halation on `EROS T800` / `SOLAR 800` (Slot 1/2); `WEAK` / `STRONG` apply across all stock and custom films, automatically skipping in-camera RAW conversion.
+- **7. 35mm Photochemical Light Leak**: 6 physical morphologies × 4 optical palettes (with $C^0$ seam continuity and per-shot timestamp Murmur3 seed mixing to prevent post-reboot replay), deterministic seeding across preview and main JPEGs, automatic aspect-mask clipping, and `.RAF` left untouched.
+- **8. 7 Optical Date & Film Stamps**: 7 trademark-free data-back styles, auto-adapting to horizontal/vertical orientation, aspect ratios, the 20-entry stock film table, and all 16 custom look names.
+- **9. Portrait Beauty, Face-Box Slim & CCD Slim**: 4 pure-RAM offline modes (`SKIN SOFT` / `SKIN GLOW` / `FACE SLIM` / `CCD SLIM`) using transient face rectangles only — zero biometrics extracted, stored, or sent.
+- **10. Optional 16-Slot Linked IQ Recipes (Default OFF)**: Supports 16-slot `528 B` `XP3RCP.BIN` (backward-compatible with legacy 7-slot `240 B` files); leaves stock parameters untouched unless opted in via `--recipe-mode 1|2` or `XP3RCP.BIN` (12-way WB Shift auto-recall with full `C1..C7` isolation).
+- **11. Lower Power Drain & Hardened Safety Guards (34× Faster Self-Healing)**: Steady-state LUT integrity self-healing runs **34× faster** with **0 background SD write I/O** on default builds, hardened with FS-ready guards, JPEG/SD scratch-buffer concurrency mutexing, C-kernel pointer/alignment/stride boundary checks, and refined OpenVG glyphs.
+- **12. Multi-Language Architecture & 26-Test Unicorn + Capstone Regression Suite**: **All physical on-camera hardware development and testing were conducted on Simplified Chinese UI (`FONT_GB.FDL`)**. Non-Simplified-Chinese UI languages (English / LATIN, Traditional Chinese / BIG5, Japanese / JIS, etc.) automatically fall back to pure-ASCII English strings, clear `FONT_BIG5.FDL` RAM with build-time zero-overlap assertions, and pass **all 26 Unicorn ARM + MMU + Capstone tests**, though they have not yet been individually tested on physical bodies set to those UI languages (see Prompt #5 above for custom localization).
 
 ---
 
-## Original 7 Trademark-Free Looks & Sub-LCD Boxes
+## 7 Re-Calibrated Trademark-Free Looks & 16-Slot Expansion
 
-Ships with **7 analytical `16³` 3D LUTs and `176×176` 4bpp Sub-LCD film boxes** (zero third-party `.cube` files, zero third-party trademarks):
+Ships with **7 Color Engine v2 `16³` 3D LUTs and `176×176` 4bpp Sub-LCD film boxes** (zero third-party `.cube` files, zero third-party trademarks), expandable up to **16 custom slots** via `A:\XP3LOOK\LOOK_01..16.BIN`:
 
 `EROS T800`, `SOLAR 800`, `TOKYO 88`, `SKIN 400`, `SLIDE 64`, `EROS MONO`, `CHROMA+`.
 
 ![Xp3 EROS 7 original trademark-free Sub-LCD film boxes](assets/previews/eros_7_filmboxes_preview.jpg)
 
-Copy [examples/looks_template.json](examples/looks_template.json) to mount your own `.cube` presets via `--extra-luts-json` (never commit private/commercial `.cube` files).
+Pack a zero-rebuild SD preset (recommended):
+
+```sh
+python tools/lut_companion.py pack-look my_look.cube \
+  --slot 8 \
+  --out LOOK_08.BIN \
+  --name "CUSTOM 08" \
+  --tag "CM08" \
+  --lines "Custom look description line 1" "Custom look description line 2" "Tip: WB and exposure note"
+```
+
+Place `LOOK_08.BIN` inside `XP3LOOK\` on the SD card root (`XP3LOOK\LOOK_08.BIN`) to mount it automatically on boot, or copy [examples/looks_template.json](examples/looks_template.json) to replace the 7 built-in slots at build time via `--extra-luts-json` (never commit private/commercial `.cube` files).
 
 #### Optional: External Open-Source Physical Film LUTs (Zero Redistribution)
 

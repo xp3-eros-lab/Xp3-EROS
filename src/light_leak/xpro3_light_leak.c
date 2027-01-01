@@ -234,11 +234,11 @@ static NOINLINE void init_morph(LeakState *c, u32 w_sc) {
         sc_mask = 0u;
         c->p0 = (s32)rand_range(c, 2u, 4u);
     } else {
-        c->w_a[0] = rand_range(c, 65u, 122u) << 3;
-        u32 ang = rand_range(c, 14u, 30u);
+        c->w_a[0] = rand_range(c, 58u, 118u) << 3;
+        u32 ang = rand_range(c, 10u, 44u);
         c->p0 = sin_q14((ang + 64u) << 8, c) >> 6;
         c->p1 = sin_q14(ang << 8, c) >> 6;
-        c->p2 = (s32)(rand_range(c, 52u, 181u) << 3);
+        c->p2 = (s32)(rand_range(c, 28u, 240u) << 3);
     }
     for (u32 i = 0u; i < 4u; i++) {
         if ((sc_mask >> i) & 1u) c->w_a[i] = (c->w_a[i] * w_sc) >> 8;
@@ -253,10 +253,11 @@ static NOINLINE u32 eval_morph_energy(u32 u, u32 v, const LeakState *c) {
         s32 dc = (s32)u - c->xc;
         u32 body;
         if (de < 0) {
-            body = (gauss_q16(de, c->inv[1], c) + exp_inv((u32)(-de), c->inv[1], c)) >> 1;
+            body = gauss_q16(de, c->inv[1], c);
         } else {
             u32 mdec = exp_inv((u32)de, (c->inv[0] * 155u) >> 8, c);
-            s32 st = sin_q14(c->ph[4] + ((u32)de * 84u), c) * 18;
+            s32 st_amp = (de < 128) ? ((de * 18) >> 7) : 18;
+            s32 st = sin_q14(c->ph[4] + ((u32)de * 84u), c) * st_amp;
             body = (mdec * (u32)(256 + (st >> 14))) >> 8;
         }
         u32 curt = (body * 184u) >> 8;
@@ -269,17 +270,21 @@ static NOINLINE u32 eval_morph_energy(u32 u, u32 v, const LeakState *c) {
         u32 ny = (v * c->inv[1]) >> 4;
         if (nx >= 8192u || ny >= 8192u) return 0u;
         u32 r2 = ((nx * nx) + (ny * ny)) >> 12;
-        s32 wob = sin_q14(c->ph[0] + ((u + v) * 9u), c) * 22
-                + sin_q14(c->ph[1] + (u * 17u) - (v * 11u), c) * 12;
+        s32 wob = sin_q14(c->ph[0] + ((u + v) * 9u), c) * 18
+                + sin_q14(c->ph[1] + (u * 17u) - (v * 11u), c) * 10;
         s32 r2w = (s32)r2 + (wob >> 7);
         if (r2w < 0) r2w = 0;
-        return (exp_decay_q16((u32)r2w, c) * 170u
-              + exp_decay_q16((u32)((r2w * 150u) >> 8), c) * 90u) >> 8;
+        return (exp_decay_q16((u32)r2w, c) * 104u
+              + exp_decay_q16((u32)((r2w * 115u) >> 8), c) * 78u) >> 8;
     }
     if (m == 2u) {
         s32 db = (s32)u - c->xe;
-        if (db <= 0) return 44000u + ((exp_inv(u, c->inv[0] >> 1, c) * 21500u) >> 16);
-        return (exp_inv((u32)db, c->inv[0], c) * 200u + exp_inv((u32)db, c->inv[0] >> 1, c) * 80u) >> 8;
+        if (db <= 0) {
+            u32 g = gauss_q16(db, c->inv[0], c);
+            return 56319u + (((65535u - g) * 9216u) >> 16);
+        }
+        return (gauss_q16(db, (c->inv[0] * 3u) >> 1, c) * 145u
+              + gauss_q16(db, (c->inv[0] * 3u) >> 2, c) * 75u) >> 8;
     }
     if (m == 3u) {
         s32 ls = sin_q14(c->ph[0] + ((u * ((u32)c->p0 << 8)) >> 4), c);
@@ -313,7 +318,7 @@ u32 xpro3_light_leak_ycc422(
     uaddr ycc_addr, u32 w_px, u32 h_px, u32 stride,
     const LeakCtx *ctx, u32 mode, u32 style, u32 seed
 ) {
-    if (!ctx || ctx->magic != LEAK_MAGIC || mode == 0u || mode > 4u) return 0u;
+    if (!ctx || ctx->magic != LEAK_MAGIC || !ycc_addr || mode == 0u || mode > 4u) return 0u;
     if (((ycc_addr | stride) & 3u) || (w_px & 1u)) return 0u;
     if (w_px < 64u || h_px < 48u || w_px > 8000u || h_px > 6000u || stride < (w_px << 1)) return 0u;
 
@@ -421,6 +426,7 @@ u32 xpro3_light_leak_ycc422(
 
         for (u32 x = x0_px; x + 1u < x1_px; x += 2u) {
             u32 x_q12 = (x * inv_w_q24) >> 12;
+            if (x_q12 > 4096u) x_q12 = 4096u;
             u32 u = flip_x ? (4096u - x_q12) : x_q12;
             u32 etot = eval_morph_energy(u, v, &st);
             if (etot < 112u) continue;

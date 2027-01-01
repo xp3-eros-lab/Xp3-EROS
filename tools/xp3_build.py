@@ -45,9 +45,11 @@ from sublcd_filmbox import SUBLCD_BYTES, build_custom_filmbox_176x176  # noqa: E
 from recipe_io import (  # noqa: E402
     RECIPE_BIN_MAGIC,
     RECIPE_BIN_SIZE,
+    RECIPE_BIN_SIZE_LEGACY,
     _default_cfw_iq_overrides,
     build_xp3rcp_bin,
 )
+from color_engine_v2 import build_public_v2_lut_set  # noqa: E402
 
 
 def find_zig_exe() -> str:
@@ -85,8 +87,10 @@ OVERLAY_CAVE2_START = 0x03C05380  # Build #37: verified 3,200 B zero-filled RWX 
 OVERLAY_CAVE2_END = 0x03C06000
 OVERLAY_CAVE3_START = 0x03DED510  # Build #42: verified 2,800 B zero-filled RWX cave (0 u32/movw/B/BL refs)
 OVERLAY_CAVE3_END = 0x03DEE000
+OVERLAY_CAVE5_START = 0x03BFE408  # Verified 3,004 B zero-filled RWX cave at OVL 0 end (0 u32/ARM/Thumb2 refs)
+OVERLAY_CAVE5_END = 0x03BFEFC4
 
-# Build #40: Entire CFW RAM pool relocated to proven-zero/zero-reference RWX gap 0x00D8A000..0x00E20000
+# Build #40+: Entire CFW RAM pool relocated to proven-zero/zero-reference RWX gap 0x00D8A000..0x00E20000
 # (600 KiB, with 0x400 guard bands from Sec3 BSS end 0x00D89C00 and Sec4 start 0x00E20400;
 #  completely clear of Traditional Chinese FONT_BIG5.FDL @ 0x008A0000..0x00A00000).
 CFW_RAM_POOL_START = 0x00D8A000
@@ -116,48 +120,65 @@ BEAUTY_MAGIC = 0x42545931             # 'BTY1'
 PANO6524_VIEWPORT_TABLE_BASE = 0x00DAC800 # 16x 56 B (896 B) 65:24 LiveView/EVF/LCD/ERF viewport table
 ERF_VG_EXT_BASE = 0x00DACC00          # 3x2x 32 B (192 B) REC_VG_LIB ERF 4:3 & 65:24 small-window viewport table
 AF_ASPECT_TABLE_BASE = 0x00DACE00     # Extended 15x 14 B 0x03935834 AF/LiveView aspect bounds table
-RECIPE_STORE_BASE = 0x00DAD000        # 240 B "RCP2" table (16 B hdr + 7*32 B UI-encoded IQ recipes)
 MENU_LEAK_MODE_BASE = 0x00DAD200      # Generic I.Q. -> Light Leak mode menu (id=0x0413, subprop=0x07BF)
 MENU_LEAK_STYLE_BASE = 0x00DAD400     # Generic I.Q. -> Light Leak style menu (id=0x0414, subprop=0x07D0)
 LEAK_DATA_BASE = 0x00DADA00           # sin_tbl(512 B) + exp_tbl(512 B) + 4-palette ramp_tbl(1536 B) -> 0x00DAE400
 LEAK_CTX_BASE = 0x00DAE500            # 32 B LeakCtx struct (< MENU_STAMP_BASE)
 LEAK_MAGIC = 0x4C45414B               # 'LEAK'
 MENU_STAMP_BASE = 0x00DAE600          # Generic I.Q. -> Date Stamp menu (id=0x0415, subprop=0x04DB, 8 rows)
-STAMP_DATA_BASE = 0x00DAE900          # StampCtx + 5x7 font + 7-seg/palettes + ModeSpec[7] + 20 col2 names + user_txt (< STATE_BASE)
+STAMP_DATA_BASE = 0x00DAE900          # StampCtx + 5x7 font + 7-seg/palettes + ModeSpec[7] + 17 custom + 20 col2 names (< STATE_BASE)
 STAMP_MAGIC = 0x53544D50              # 'STMP'
 STATE_BASE = 0x00DAF000               # CFW_STATE struct (+0x000..+0x15F; +0x140 = STOCK_IQ_SNAP_BASE, +0x15C = bank_epoch)
 STOCK_IQ_SNAP_BASE = STATE_BASE + 0x140  # 32 B pure-RAM stock IQ snapshot (+0x10 valid, +0x11 real_bank, +0x12 mode, +0x13 wb_mode, +0x14 restore_cnt, +0x18 snap_epoch, +0x1C bank_epoch)
-WIDGET_TABLE_BASE = 0x00DAF200        # 2 pages * 0x300 = 0x600 -> ends 0x00DAF800
-WIDGET_PAGE_STRIDE = 0x0300           # 7 * 0x54 = 588 B <= 768 B
-WIDGET_STRIDE = 0x54
-MAX_SLOTS = 7                         # 7 custom look slots
-META_BASE = 0x00DAF800                # 7 * 0x0600 = 10.5 KiB -> 0x00DB2200 (+0x030 ZH 3L, +0x0F0 icon hdr, +0x100 EN 3L, +0x200 GVFF)
-META_STRIDE = 0x0600
-SUBLCD_STORE_BASE = 0x00DB2200        # 24 KiB PackBits-RLE 176x176 store (28 B offset table + <= 24,544 B -> 0x00DB8200)
-SUBLCD_RLE_BYTES = 0x6000
+MAX_SLOTS = 16                        # 16 custom look slots (7 built-in RAM + A:\XP3LOOK\LOOK_01..16.BIN dynamic SD)
+MAX_BUILTIN_SLOTS = 7                 # 7 built-in RAM-resident 12-bit packed LUT slots @ 0x00DBBF00
+SUBLCD_STORE_BASE = 0x00DAF200        # 31.5 KiB PackBits-RLE 176x176 store (64 B 16-slot offset table + <= 32,192 B -> 0x00DB7000)
+SUBLCD_RLE_BYTES = 0x7E00
+DYN_SUBLCD_RLE_B0 = 0x00DB7000        # 4,512 B (0x11A0) ping-pong buffer 0 for SD-loaded XP3LOOK 176x176 RLE (-> 0x00DB81A0 < 0x00DB8200)
 SUBLCD_ACTIVE_BASE = 0x00DB8200       # +0x00 cur_slot (u32), +0x20 decoded 15,488 B bitmap -> ends 0x00DBBF00
 SUBLCD_ACTIVE_BYTES = 0x3D00
 LUT_PACKED_BASE = 0x00DBBF00          # 7 * 18,432 B = 129,024 B lossless 12-bit packed LUTs -> ends 0x00DDB700
 LUT_PACKED_SLOT_BYTES = 18_432        # 2048 entry-pairs * 9 B (A==0), exact 12-bit lossless
 LUT_STORE_BASE = 0x00DDB800           # 1 * 32 KiB active unpacked 12-bit LUT -> ends 0x00DE3800
-MENU_000F_EXT_BASE = 0x00DE4000       # Extended Fn/Quick Film Simulation (menu 0x000F, sub_prop 0x03D4; uses <= 0x470)
-MENU_012F_EXT_BASE = 0x00DE4500       # Extended I.Q. -> Film Simulation submenu (tid 0x012F, sub_prop 0x03D4; uses <= 0x470)
-MENU_0050_EXT_BASE = 0x00DE4A00       # Extended I.Q. Menu (menu 0x0050, 26 rows; uses <= 0x630 -> ends <= 0x00DE5200)
-MENU_007E_EXT_BASE = 0x00DE5200       # Extended Q-Menu Film Simulation (0x013BCEE0, sub_prop 0x03D4; uses <= 0x5C0 -> ends <= 0x00DE5800)
+MENU_000F_EXT_BASE = 0x00DE3800       # Extended Fn/Quick Film Simulation (11 stock + 16 custom = 28 rows; <= 0x660 -> 0x00DE4000)
+MENU_012F_EXT_BASE = 0x00DE4000       # Extended I.Q. -> Film Simulation submenu (11 stock + 16 custom; <= 0x660 -> 0x00DE4800)
+MENU_0050_EXT_BASE = 0x00DE4800       # Extended I.Q. Menu (menu 0x0050, 29 rows; <= 0x720 -> 0x00DE5000)
+MENU_007E_EXT_BASE = 0x00DE5000       # Extended Q-Menu Film Simulation (17 stock + 16 custom = 34 rows; <= 0x7B0 -> 0x00DE5800)
 MENU_GRAIN_BASE = 0x00DE5800          # Build #42: Generic I.Q. -> Silver Grain menu (id=0x0418, subprop=0x04D7, 5 rows)
 GRAIN_TEXT_ZH_BASE = 0x00DE5A00       # 8x 32 B UTF-16LE GB2312 short labels (0xFA000301..0xFA00030B)
 GRAIN_TEXT_EN_BASE = 0x00DE5B00       # 8x 32 B UTF-16LE English short labels
 GRAIN_DESC_ZH_BASE = 0x00DE5C00       # 8x 64 B UTF-16LE GB2312 explained popup rows (0xFA000341..0xFA000349)
 GRAIN_DESC_EN_BASE = 0x00DE5E00       # 8x 64 B UTF-16LE English explained popup rows
-GRAIN_CTX_BASE = 0x00DE6000           # Build #43: 556 B GrainCtx ('GRN2', seq, ptrs, last_touched, sig_c[256], sig_f[256], modes[4])
+GRAIN_CTX_BASE = 0x00DE6000           # Build #43: 556 B GrainCtx ('GRN3', seq, ptrs, last_touched, sig_c[256], sig_f[256], modes[4])
 GRAIN_HD_INV_BASE = 0x00DE6400        # 512 B u16[256] C-inf logit print-curve inverse (Y -> D_neg in 0..1023)
 GRAIN_HD_FWD_BASE = 0x00DE6600        # 1,024 B u8[1024] C-inf H&D print S-curve (D_neg -> Y_out)
-GRAIN_FINE_TILE_BASE = 0x00DE6A00     # 4,096 B s8[64*64] isotropic silver-halide tile
-GRAIN_COARSE_TILE_BASE = 0x00DE7A00   # 2,304 B s8[47*47] Gaussian emulsion clump tile (< 0x00DE8300)
+GRAIN_FINE_TILE_BASE = 0x00DE6A00     # 256 B infinite-period isotropic silver-halide table (-> 0x00DE6B00)
+GRAIN_COARSE_TILE_BASE = 0x00DE6B00   # 256 B smoothstep clump table (-> 0x00DE6C00)
+SCRATCH_BUSY_BASE = 0x00DE94D0        # +0x0D hal_scratch_busy(u8) concurrency guard vs XP3LOOK SD sync
+STRENGTH_STATE_BASE = 0x00DE9C00      # 16 B StrengthState (+0x00 strength_mode, +0x01 applied_mode, +0x02 applied_slot)
+MENU_STRENGTH_BASE = 0x00DE9C40       # Generic I.Q. -> Film Strength menu (id=0x041B, subprop=0x05F3, 5 rows, 960 B cap)
+STRENGTH_TEXT_ZH_BASE = 0x00DEA000    # 8x 32 B UTF-16LE GB2312 short labels (0xFA00031D..0xFA000327)
+STRENGTH_TEXT_EN_BASE = 0x00DEA100    # 8x 32 B UTF-16LE English short labels
+STRENGTH_DESC_ZH_BASE = 0x00DEA200    # 8x 64 B UTF-16LE GB2312 explained popup rows (0xFA00035D..0xFA000365)
+STRENGTH_DESC_EN_BASE = 0x00DEA400    # 8x 64 B UTF-16LE English explained popup rows (< 0x00DEA800)
+META_BASE = 0x00DFE000                # 16 * 0x0600 = 24 KiB -> 0x00E04000 (+0x030 ZH 3L, +0x0F0 icon hdr, +0x100 EN 3L, +0x200 GVFF)
+META_STRIDE = 0x0600
+WIDGET_TABLE_BASE = 0x00E04000        # 2 pages * 0x0600 = 0x0C00 -> ends 0x00E04C00 (16 * 0x54 = 1,344 B <= 1,536 B)
+WIDGET_PAGE_STRIDE = 0x0600
+WIDGET_STRIDE = 0x54
+RECIPE_STORE_BASE = 0x00E04C00        # 528 B "RCP2" 16-slot IQ recipe table (0x00E04C00..0x00E04E10)
+LUT_SLOT_DIR_BASE = 0x00E05000        # 512 B Xp3LookDir ('XLD1': ptrs[16], hashes[16], fast_hashes[16], XP3LOOK state)
+STRENGTH_CODE_BASE = 0x00E05200       # <= 1,536 B Thumb-2 xpro3_film_strength.c + ARM gates (RWX attr=7)
+SD_LOG_CODE_BASE = 0x00E05800         # <= 1,024 B conditional --enable-sd-log cfw_sd_log_emit (RWX attr=7)
+DIAL_ICON_EXT_BASE = 0x00E05C00       # 65,664 B 16-slot 36x36 dial icon pool (+0x00 sel[16], +0x40 unsel[16], +0x80 16*4096B -> 0x00E15C80)
+DIAL_ICON_SLOT_CAP = 0x0800           # 2,048 B max per 36x36 GVFF dial icon
+DYN_PACKED_LUT_BASE = 0x00E1A500      # 18,432 B active SD-loaded A:\XP3LOOK\LOOK_XX.BIN 12-bit packed LUT (-> 0x00E1ED00)
+DYN_SUBLCD_RLE_B1 = 0x00E1ED00        # 4,512 B (0x11A0) ping-pong buffer 1 for SD-loaded XP3LOOK 176x176 RLE (-> 0x00E1FEA0 < 0x00E20000)
+XLK_DIR_MAGIC = 0x31444C58            # 'XLD1'
 GRAIN_MAGIC = 0x47524E33              # 'GRN3' (Build #46 zero-grid infinite-period)
 LUT_SIZE_BYTES = 32_768               # 16*16*16 * 4 * uint16 LE (R, G, B, 0)
 HAL_MAGIC = 0x48414C39                # 'HAL9'
-SUBLCD_GLYPH_BASE = 0x0400            # Virtual ColorDotLCD glyph IDs 0x0401..0x0407
+SUBLCD_GLYPH_BASE = 0x0400            # Virtual ColorDotLCD glyph IDs 0x0401..0x0410
 STATE_MAGIC = 0x5850334C              # "XP3L"
 
 STOCK_LUT_BASE = 0x0163A448
@@ -302,28 +323,70 @@ def rle_compress_sublcd(data: bytes) -> bytes:
 
 
 def load_cube_float16(path: Path, *, normalize_white: bool = False) -> np.ndarray:
-    """Load a standard .cube 3D LUT (B-slowest, R-fastest) and resample to (16, 16, 16, 3) [R, G, B, 3]."""
+    """Load a standard .cube 3D LUT (B-slowest, R-fastest) with DOMAIN_MIN/MAX scaling and resample to (16, 16, 16, 3)."""
     grid_n: int | None = None
+    domain_min = np.array([0.0, 0.0, 0.0], dtype=np.float64)
+    domain_max = np.array([1.0, 1.0, 1.0], dtype=np.float64)
     vals: list[list[float]] = []
     with path.open("r", encoding="utf-8", errors="replace") as fh:
-        for raw in fh:
-            line = raw.strip()
-            if not line or line.startswith("#"):
+        for line_no, raw in enumerate(fh, 1):
+            line = raw.split("#", 1)[0].strip()
+            if not line:
                 continue
-            if line.startswith("LUT_3D_SIZE"):
-                grid_n = int(line.split()[1])
+            upper = line.upper()
+            if upper.startswith("TITLE"):
+                continue
+            if upper.startswith("LUT_1D_SIZE"):
+                raise ValueError(f"{path}:{line_no}: 1D .cube LUTs are not supported; expected 3D LUT")
+            if upper.startswith("LUT_3D_SIZE"):
+                toks = line.split()
+                if len(toks) != 2:
+                    raise ValueError(f"{path}:{line_no}: malformed LUT_3D_SIZE")
+                grid_n = int(toks[1])
+                if not (2 <= grid_n <= 256):
+                    raise ValueError(f"{path}:{line_no}: invalid LUT_3D_SIZE {grid_n}")
+                continue
+            if upper.startswith("DOMAIN_MIN"):
+                toks = line.split()
+                if len(toks) != 4:
+                    raise ValueError(f"{path}:{line_no}: malformed DOMAIN_MIN")
+                domain_min = np.array([float(toks[1]), float(toks[2]), float(toks[3])], dtype=np.float64)
+                continue
+            if upper.startswith("DOMAIN_MAX"):
+                toks = line.split()
+                if len(toks) != 4:
+                    raise ValueError(f"{path}:{line_no}: malformed DOMAIN_MAX")
+                domain_max = np.array([float(toks[1]), float(toks[2]), float(toks[3])], dtype=np.float64)
+                continue
+            if upper.startswith("LUT_3D_INPUT_RANGE"):
+                toks = line.split()
+                if len(toks) != 3:
+                    raise ValueError(f"{path}:{line_no}: malformed LUT_3D_INPUT_RANGE")
+                domain_min = np.full(3, float(toks[1]), dtype=np.float64)
+                domain_max = np.full(3, float(toks[2]), dtype=np.float64)
                 continue
             if line[0].isalpha():
                 continue
             parts = line.split()
-            if len(parts) == 3:
-                vals.append([float(parts[0]), float(parts[1]), float(parts[2])])
+            if len(parts) != 3:
+                raise ValueError(f"{path}:{line_no}: expected 3 RGB floats, got {len(parts)} tokens")
+            vals.append([float(parts[0]), float(parts[1]), float(parts[2])])
     if grid_n is None or len(vals) != grid_n ** 3:
         raise ValueError(f"Invalid .cube file {path}: expected {grid_n}^3 entries, got {len(vals)}")
-    arr = np.asarray(vals, dtype=np.float32).reshape((grid_n, grid_n, grid_n, 3)).transpose(2, 1, 0, 3)
-    if grid_n != 16:
-        idx = np.linspace(0.0, grid_n - 1.0, 16, dtype=np.float32)
-        rr, gg, bb = np.meshgrid(idx, idx, idx, indexing="ij")
+    span = domain_max - domain_min
+    if np.any(~np.isfinite(span)) or np.any(span <= 1e-9):
+        raise ValueError(f"{path}: invalid DOMAIN_MIN/DOMAIN_MAX ({domain_min.tolist()} .. {domain_max.tolist()})")
+    arr = np.asarray(vals, dtype=np.float64)
+    if not np.all(np.isfinite(arr)):
+        raise ValueError(f"{path}: .cube contains NaN or Inf values")
+    arr = arr.reshape((grid_n, grid_n, grid_n, 3)).transpose(2, 1, 0, 3)
+    if not (np.allclose(domain_min, 0.0) and np.allclose(domain_max, 1.0)) or grid_n != 16:
+        unit = np.linspace(0.0, 1.0, 16, dtype=np.float64)
+        axes = [
+            np.clip((unit - domain_min[c]) / span[c], 0.0, 1.0) * float(grid_n - 1)
+            for c in range(3)
+        ]
+        rr, gg, bb = np.meshgrid(axes[0], axes[1], axes[2], indexing="ij")
         r0 = np.clip(np.floor(rr).astype(int), 0, grid_n - 2)
         g0 = np.clip(np.floor(gg).astype(int), 0, grid_n - 2)
         b0 = np.clip(np.floor(bb).astype(int), 0, grid_n - 2)
@@ -344,115 +407,15 @@ def load_cube_float16(path: Path, *, normalize_white: bool = False) -> np.ndarra
 
 
 def make_builtin_starter_looks() -> list[LookSpec]:
-    """Build 7 pure-analytical 12-bit 3D LUT demonstration slots (zero third-party .cube assets)."""
-    g = np.linspace(0.0, 1.0, 16)
-    R, G, B = np.meshgrid(g, g, g, indexing="ij")
-    grid = np.stack([R, G, B], axis=-1)
-
-    lum = 0.2126 * R + 0.7152 * G + 0.0722 * B
-    mid_w = np.exp(-((lum - 0.35) / 0.28) ** 2)
-
-    def polish_lut_endpoints(
-        arr: np.ndarray,
-        toe_fill: float = 0.0,
-        shadow_tint: tuple[float, float, float] | None = None,
-        white_tint: tuple[float, float, float] | None = None,
-        white_ceil: tuple[float, float, float] = (1.0, 1.0, 1.0),
-    ) -> np.ndarray:
-        """Anchor [0,0,0] black & [15,15,15] white, restore dark slopes, and apply zero-at-black tint."""
-        out = arr.copy()
-        blk = out[0, 0, 0].copy()
-        wht = out[15, 15, 15].copy()
-        denom = np.maximum(wht - blk, 1e-5)
-        out = np.clip((out - blk) / denom, 0.0, 1.0)
-        if toe_fill > 0.0:
-            toe_w = toe_fill * np.clip(1.0 - lum / 0.26, 0.0, 1.0) ** 1.2
-            nat = np.clip(grid, 0.0, 1.0) ** 1.08
-            out = out * (1.0 - toe_w[..., None]) + nat * toe_w[..., None]
-        if shadow_tint is not None:
-            sh_bell = (1.0 - np.exp(-18.0 * lum)) * (np.clip((0.52 - lum) / 0.52, 0.0, 1.0) ** 1.5)
-            for c in range(3):
-                out[..., c] = np.clip(out[..., c] + shadow_tint[c] * sh_bell, 0.0, 1.0)
-        if white_tint is not None:
-            hi_bell = np.clip((lum - 0.35) / 0.65, 0.0, 1.0) * (1.0 - lum ** 3)
-            for c in range(3):
-                out[..., c] = np.clip(out[..., c] + white_tint[c] * hi_bell, 0.0, 1.0)
-        out[0, 0, 0] = [0.0, 0.0, 0.0]
-        out[15, 15, 15] = list(white_ceil)
-        return np.clip(out, 0.0, 1.0)
-
-    # Slot 1: EROS T800 (emerald-cyan shadows + tungsten S-curve + slight highlight warmth + red halation)
-    s_curve = np.clip(grid - 0.058 * np.sin(2.0 * np.pi * grid), 0.0, 1.0)
-    tungsten_lut = polish_lut_endpoints(
-        s_curve,
-        toe_fill=0.14,
-        shadow_tint=(-0.048, +0.038, +0.022),
-        white_tint=(+0.018, +0.004, -0.012),
-    )
-    tungsten_lut[..., 0] = np.clip(tungsten_lut[..., 0] - 0.018 * mid_w, 0.0, 1.0)
-    tungsten_lut[..., 1] = np.clip(tungsten_lut[..., 1] + 0.016 * mid_w, 0.0, 1.0)
-    tungsten_lut[..., 2] = np.clip(tungsten_lut[..., 2] + 0.008 * mid_w, 0.0, 1.0)
-    tungsten_lut[0, 0, 0] = [0.0, 0.0, 0.0]
-    tungsten_lut[15, 15, 15] = [1.0, 1.0, 1.0]
-
-    # Slot 2: SOLAR 800 (warm amber daylight midtones + creamy ceiling + red halation)
-    daylight_lut = polish_lut_endpoints(
-        s_curve,
-        toe_fill=0.18,
-        shadow_tint=(+0.014, +0.008, -0.018),
-        white_tint=(+0.026, +0.012, -0.026),
-        white_ceil=(1.0, 0.985, 0.94),
-    )
-    daylight_lut[..., 0] = np.clip(daylight_lut[..., 0] + 0.042 * mid_w, 0.0, 1.0)
-    daylight_lut[..., 1] = np.clip(daylight_lut[..., 1] + 0.018 * mid_w, 0.0, 1.0)
-    daylight_lut[..., 2] = np.clip(daylight_lut[..., 2] - 0.040 * mid_w, 0.0, 1.0)
-    daylight_lut[0, 0, 0] = [0.0, 0.0, 0.0]
-    daylight_lut[15, 15, 15] = [1.0, 0.985, 0.94]
-
-    # Slot 3: TOKYO 88 (deep neon cyan shadows + bold crimson-warm highlights)
-    cyber_lut = polish_lut_endpoints(
-        np.clip(grid - 0.075 * np.sin(2.0 * np.pi * grid), 0.0, 1.0),
-        toe_fill=0.12,
-        shadow_tint=(-0.052, +0.026, +0.046),
-        white_tint=(+0.044, -0.012, -0.016),
-    )
-
-    # Slot 4: SKIN 400 (pastel highlight roll-off + luminous warm peach skin matrix)
-    portrait_base = np.clip(0.018 + 0.972 * grid + 0.032 * np.sin(np.pi * grid), 0.0, 1.0)
-    portrait_lut = polish_lut_endpoints(
-        np.clip(portrait_base @ np.array([[1.06, 0.03, -0.05], [0.00, 1.02, -0.02], [-0.04, 0.02, 0.95]]).T, 0.0, 1.0),
-        toe_fill=0.45,
-        shadow_tint=(+0.014, +0.008, -0.012),
-        white_tint=(+0.018, +0.008, -0.016),
-    )
-
-    # Slot 5: SLIDE 64 (positive reversal contrast + rich cobalt sky + crisp crimson reds)
-    slide_lut = polish_lut_endpoints(
-        np.clip((grid - 0.062 * np.sin(2.0 * np.pi * grid)) @ np.array([[1.12, -0.06, -0.03], [-0.02, 1.02, -0.01], [-0.04, -0.04, 1.10]]).T, 0.0, 1.0),
-        toe_fill=0.32,
-        shadow_tint=(+0.008, -0.002, -0.006),
-        white_tint=(+0.020, +0.006, -0.016),
-    )
-
-    # Slot 6: EROS MONO (hard-edged ortho street B&W with sky-blue darkening & rich shadow bite)
-    y_mono = 0.27 * R + 0.65 * G + 0.08 * B
-    blue_dom = np.clip(B - 0.5 * (R + G), 0.0, 1.0)
-    y_mono = np.clip(y_mono - 0.08 * blue_dom * (1.0 - 0.45 * y_mono), 0.0, 1.0)
-    k_ev = 1.32
-    y_ev = (k_ev * y_mono) / (1.0 + (k_ev - 1.0) * y_mono)
-    sh_bite = np.clip((0.38 - y_ev) / 0.38, 0.0, 1.0)
-    hi_lift = np.clip((y_ev - 0.50) / 0.50, 0.0, 1.0)
-    y_s = y_ev - 0.075 * np.sin(np.pi * sh_bite) * (1.0 - np.exp(-10.0 * y_ev)) + 0.085 * np.sin(np.pi * hi_lift)
-    y_curve = np.clip(y_s - 0.060 * np.sin(2.0 * np.pi * y_s), 0.0, 1.0)
-    y_curve[0, 0, 0] = 0.0
-    y_curve[15, 15, 15] = 1.0
-    mono_lut = np.stack([y_curve, y_curve, y_curve], axis=-1)
-
-    # Slot 7: CHROMA+ (vivid emerald-sky landscape reversal positive)
-    vivid_lut = polish_lut_endpoints(
-        np.clip((grid - 0.080 * np.sin(2.0 * np.pi * grid)) @ np.array([[1.15, -0.07, -0.05], [-0.04, 1.13, -0.05], [-0.03, -0.06, 1.14]]).T, 0.0, 1.0),
-        toe_fill=0.18,
-    )
+    """Build 7 Color Engine v2 calibrated 12-bit 3D LUT starter slots (zero third-party .cube assets)."""
+    v2_luts, _ = build_public_v2_lut_set()
+    tungsten_lut = v2_luts["tungsten-hal"]
+    daylight_lut = v2_luts["daylight-hal"]
+    cyber_lut = v2_luts["cyber-teal"]
+    portrait_lut = v2_luts["warm-portrait"]
+    slide_lut = v2_luts["slide-vivid"]
+    mono_lut = v2_luts["mono-contrast"]
+    vivid_lut = v2_luts["vivid-chrome"]
 
     for tag, arr in (
         ("EROS T800", tungsten_lut),
@@ -807,11 +770,73 @@ def build_light_leak_blob(
     return code_bytes, entry_addr, data_blob, ctx_bytes
 
 
+def build_film_strength_blob(code_addr: int) -> tuple[bytes, int, int]:
+    """Compile src/film_strength/xpro3_film_strength.c (Thumb-2 -Os, zero .data/.bss/.rodata) into STRENGTH_CODE_BASE."""
+    zig_exe = find_zig_exe()
+    c_src = ROOT / "src" / "film_strength" / "xpro3_film_strength.c"
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        ld_p = tmp / "fs.ld"
+        obj_p = tmp / "fs.o"
+        elf_p = tmp / "fs.elf"
+        bin_p = tmp / "fs.bin"
+        ld_p.write_text(
+            f"ENTRY(xpro3_fs_apply_and_hash)\nSECTIONS {{\n"
+            f"  .text {code_addr:#x} : {{\n"
+            f"    *(.text.xpro3_fs_apply_and_hash)\n"
+            f"    *(.text.xpro3_fs_fast_check)\n"
+            f"    *(.text*)\n  }}\n"
+            f"  /DISCARD/ : {{ *(.ARM.exidx*) *(.ARM.attributes*) *(.comment*) *(.note*) }}\n}}\n",
+            encoding="ascii",
+        )
+        subprocess.run([
+            zig_exe, "cc", "-target", "thumb-freestanding-eabi", "-mcpu=cortex_a7",
+            "-mfloat-abi=soft", "-Os", "-fomit-frame-pointer", "-ffreestanding",
+            "-fno-builtin", "-fno-stack-protector", "-ffunction-sections",
+            "-c", str(c_src), "-o", str(obj_p),
+        ], check=True)
+        subprocess.run([zig_exe, "ld.lld", "-T", str(ld_p), str(obj_p), "-o", str(elf_p)], check=True)
+        elf = elf_p.read_bytes()
+        e_shoff = struct.unpack_from("<I", elf, 32)[0]
+        e_shentsize, e_shnum, e_shstrndx = struct.unpack_from("<HHH", elf, 46)
+        shdrs = [struct.unpack_from("<10I", elf, e_shoff + i * e_shentsize) for i in range(e_shnum)]
+        shstr = elf[shdrs[e_shstrndx][4] : shdrs[e_shstrndx][4] + shdrs[e_shstrndx][5]]
+        for sh in shdrs:
+            sn = shstr[sh[0] :].split(b"\x00", 1)[0].decode("ascii", errors="ignore")
+            if sn in (".data", ".bss", ".rodata") and sh[5] > 0:
+                raise RuntimeError(f"Unexpected section {sn} ({sh[5]} B) in xpro3_film_strength.c")
+        syms: dict[str, int] = {}
+        sym_sh = [sh for sh in shdrs if sh[1] == 2][0]
+        str_sh = shdrs[sym_sh[6]]
+        strtab = elf[str_sh[4] : str_sh[4] + str_sh[5]]
+        for o in range(sym_sh[4], sym_sh[4] + sym_sh[5], 16):
+            st_name, st_val, _sz, _info, _oth, _idx = struct.unpack_from("<IIIBBH", elf, o)
+            nm = strtab[st_name:].split(b"\x00", 1)[0].decode("ascii", errors="ignore")
+            if nm in ("xpro3_fs_apply_and_hash", "xpro3_fs_fast_check"):
+                syms[nm] = st_val | 1
+        subprocess.run([zig_exe, "objcopy", "-O", "binary", str(elf_p), str(bin_p)], check=True)
+        code_bytes = bin_p.read_bytes()
+    assert len(code_bytes) <= 0x400, f"film_strength code overflow: {len(code_bytes)}"
+    return code_bytes, syms["xpro3_fs_apply_and_hash"], syms["xpro3_fs_fast_check"]
+
+
+def build_xp3look_overlay_blob(cave_addr: int) -> tuple[bytes, int]:
+    """Compile src/xp3look/xpro3_xp3look.c (Thumb-2 -Oz) into OVERLAY_CAVE5 for A:\\XP3LOOK\\LOOK_01..16.BIN."""
+    code_bytes, entry_addr = _compile_thumb2_c(
+        ROOT / "src" / "xp3look" / "xpro3_xp3look.c",
+        "xpro3_xp3look_sync",
+        "-Oz",
+        f"  .text {cave_addr:#x} : {{ *(.text.xpro3_xp3look_sync) *(.text*) }}",
+    )
+    assert isinstance(code_bytes, bytes)
+    return code_bytes, entry_addr
+
+
 def build_date_stamp_blob(
     code_addr: int,
     data_base: int,
     looks: list[LookSpec],
-) -> tuple[bytes, int, bytes]:
+) -> tuple[bytes, int, bytes, int]:
     """Compile src/date_stamp/xpro3_date_stamp.c (Build #40: Quartz 7-seg + 5x7 dot-matrix Thumb-2 -Oz) and pack StampCtx + tables."""
     code_bytes, entry_addr = _compile_thumb2_c(
         ROOT / "src" / "date_stamp" / "xpro3_date_stamp.c",
@@ -899,8 +924,8 @@ def build_date_stamp_blob(
         2, 0x08, 31, 5, 17, 22, 28, 0,    # 6: RETRO CCD   (YYYY/MM/DD, connected 5x7 gold + dark drop-shadow)
         3, 0x10, 32, 6, 14, 19, 44, 124,  # 7: DARKROOM    (BIG YYYY.MM.DD top + SMALL film bottom, unified 5x7 deep red)
     ])
-    custom_names = [b""] + [lk.name.upper().encode("ascii", errors="ignore")[:11] for lk in looks[:7]]
-    while len(custom_names) < 8:
+    custom_names = [b""] + [lk.name.upper().encode("ascii", errors="ignore")[:11] for lk in looks[:MAX_SLOTS]]
+    while len(custom_names) < (MAX_SLOTS + 1):
         custom_names.append(b"")
     # Build #40: Exact 20-entry col2 table strictly aligned with 0x0209AD70 & cap_ptr[0x5C4] (0..19)
     stock_names = [
@@ -931,7 +956,7 @@ def build_date_stamp_blob(
     t_bytes = seg7_masks + seg7_coords + palettes
     modes_off = (tbl_off + len(t_bytes) + 3) & ~3
     cn_off = modes_off + len(mode_specs)
-    sn_off = cn_off + 8 * 12
+    sn_off = cn_off + (MAX_SLOTS + 1) * 12
     ut_off = sn_off + 20 * 12
     data_blob = bytearray(ut_off + 32)
     struct.pack_into(
@@ -956,7 +981,7 @@ def build_date_stamp_blob(
     for i, nm in enumerate(stock_names):
         data_blob[sn_off + i * 12 : sn_off + i * 12 + len(nm)] = nm[:11]
     assert data_base + len(data_blob) <= STATE_BASE, f"STAMP_DATA overflow: {data_base + len(data_blob):#x} > {STATE_BASE:#x}"
-    return code_bytes, entry_addr, bytes(data_blob)
+    return code_bytes, entry_addr, bytes(data_blob), data_base + cn_off
 
 
 def build_beauty_slim_blob(
@@ -1097,8 +1122,8 @@ def build_cfw_image(
     """Patch a verified stock X-Pro3 v2.00 ffboot.bin into RAM-only CFW image."""
     if len(stock_ffboot) != STOCK_FFBOOT_SIZE or hashlib.sha256(stock_ffboot).hexdigest() != STOCK_FFBOOT_SHA256:
         raise ValueError("Input ffboot.bin does not match X-Pro3 v2.00 SHA-256/size pin.")
-    if not (1 <= len(looks) <= MAX_SLOTS):
-        raise ValueError(f"Expected 1..{MAX_SLOTS} looks, got {len(looks)}")
+    if not (1 <= len(looks) <= MAX_BUILTIN_SLOTS):
+        raise ValueError(f"Expected 1..{MAX_BUILTIN_SLOTS} built-in RAM looks, got {len(looks)} (use A:\\XP3LOOK\\LOOK_08..16.BIN for slots 8..16)")
     if not (0 <= default_active_slot <= len(looks)):
         raise ValueError(f"Invalid default_active_slot {default_active_slot}")
 
@@ -1109,11 +1134,27 @@ def build_cfw_image(
         ("DIAL_ICON_STORE", DIAL_ICON_STORE_BASE, DIAL_ICON_STORE_BASE + DIAL_ICON_MAX_BYTES),
         ("ASPECT_TABLES_AND_MENUS", MEM_ALLOC_EXT_BASE, LEAK_TEXT_ZH_BASE),
         ("RW_UI_TEXT_AND_BEAUTY", LEAK_TEXT_ZH_BASE, HAL_CTX_STRONG_BASE + 0x40),
-        ("PANO6524_ERF_AF_TABLES", PANO6524_VIEWPORT_TABLE_BASE, RECIPE_STORE_BASE),
-        ("RECIPE_LEAK_STAMP_AREA", RECIPE_STORE_BASE, STATE_BASE),
-        ("STATE_TO_LUT_STORE", STATE_BASE, LUT_STORE_BASE + LUT_SIZE_BYTES),
-        ("MENU_EXT_REGION", MENU_000F_EXT_BASE, MENU_007E_EXT_BASE + 0x600),
-        ("GRAIN_REGION", MENU_GRAIN_BASE, GRAIN_COARSE_TILE_BASE + 0x900),
+        ("PANO6524_ERF_AF_TABLES", PANO6524_VIEWPORT_TABLE_BASE, MENU_LEAK_MODE_BASE),
+        ("LEAK_STAMP_AREA", MENU_LEAK_MODE_BASE, STATE_BASE),
+        ("CFW_STATE", STATE_BASE, STATE_BASE + 0x160),
+        ("SUBLCD_STORE", SUBLCD_STORE_BASE, SUBLCD_STORE_BASE + SUBLCD_RLE_BYTES),
+        ("DYN_SUBLCD_RLE_B0", DYN_SUBLCD_RLE_B0, DYN_SUBLCD_RLE_B0 + 0x11A0),
+        ("SUBLCD_ACTIVE", SUBLCD_ACTIVE_BASE, SUBLCD_ACTIVE_BASE + SUBLCD_ACTIVE_BYTES),
+        ("LUT_PACKED_SLOTS_1_7", LUT_PACKED_BASE, LUT_PACKED_BASE + MAX_BUILTIN_SLOTS * LUT_PACKED_SLOT_BYTES),
+        ("LUT_STORE", LUT_STORE_BASE, LUT_STORE_BASE + LUT_SIZE_BYTES),
+        ("MENU_EXT_REGION", MENU_000F_EXT_BASE, MENU_GRAIN_BASE),
+        ("GRAIN_REGION", MENU_GRAIN_BASE, GRAIN_COARSE_TILE_BASE + 0x100),
+        ("SCRATCH_BUSY_STATE", SCRATCH_BUSY_BASE, SCRATCH_BUSY_BASE + 0x10),
+        ("FILM_STRENGTH_UI", STRENGTH_STATE_BASE, STRENGTH_DESC_EN_BASE + 0x200),
+        ("META_16_SLOTS", META_BASE, WIDGET_TABLE_BASE),
+        ("WIDGET_16_SLOTS", WIDGET_TABLE_BASE, RECIPE_STORE_BASE),
+        ("RECIPE_STORE_16", RECIPE_STORE_BASE, RECIPE_STORE_BASE + 0x240),
+        ("XP3LOOK_SLOT_DIR", LUT_SLOT_DIR_BASE, LUT_SLOT_DIR_BASE + 0x200),
+        ("FILM_STRENGTH_CODE", STRENGTH_CODE_BASE, STRENGTH_CODE_BASE + 0x600),
+        ("SD_LOG_CODE", SD_LOG_CODE_BASE, SD_LOG_CODE_BASE + 0x400),
+        ("DIAL_ICON_EXT_16", DIAL_ICON_EXT_BASE, DIAL_ICON_EXT_BASE + 0x10080),
+        ("DYN_PACKED_LUT", DYN_PACKED_LUT_BASE, DYN_PACKED_LUT_BASE + LUT_PACKED_SLOT_BYTES),
+        ("DYN_SUBLCD_RLE_B1", DYN_SUBLCD_RLE_B1, DYN_SUBLCD_RLE_B1 + 0x11A0),
     ]
     verify_zero_ram_overlap(stock_ffboot, cfw_ram_regions)
 
@@ -1125,35 +1166,40 @@ def build_cfw_image(
         ("Overlay_RWX_cave", OVERLAY_CAVE_START, OVERLAY_CAVE_END),
         ("Overlay_RWX_cave2", OVERLAY_CAVE2_START, OVERLAY_CAVE2_END),
         ("Overlay_RWX_cave3", OVERLAY_CAVE3_START, OVERLAY_CAVE3_END),
+        ("Overlay_RWX_cave5", OVERLAY_CAVE5_START, OVERLAY_CAVE5_END),
         ("CFW_RAM_POOL", CFW_RAM_POOL_START, CFW_RAM_POOL_END),
     ):
         if any(buf[lo:hi]):
             raise ValueError(f"{name} ({lo:#x}..{hi:#x}) is NOT empty in stock ffboot!")
 
     # 1. Store all 7 lossless 12-bit packed LUTs inside verified CFW RAM pool (0x00D8A000..0x00E20000)
-    #    and pre-populate the single 32 KiB active LUT buffer + immutable R-X hashes.
-    slot_hashes: list[int] = []
-    slot_fast_hashes: list[int] = []
+    #    and pre-populate the single 32 KiB active LUT buffer + 16-slot directory arrays.
+    slot_packed_ptrs = [0] * MAX_SLOTS
+    slot_hashes = [0] * MAX_SLOTS
+    slot_fast_hashes = [0] * MAX_SLOTS
+    lut_sum_acc = 0
     for idx, look in enumerate(looks):
         if len(look.lut_native_bytes) != LUT_SIZE_BYTES:
             raise ValueError(f"{look.slug}: LUT must be {LUT_SIZE_BYTES} bytes")
         packed_lut = pack_lut_12bit(look.lut_native_bytes)
         p_off = LUT_PACKED_BASE + idx * LUT_PACKED_SLOT_BYTES
         buf[p_off : p_off + LUT_PACKED_SLOT_BYTES] = packed_lut
-        slot_hashes.append(lut_integrity_hash(look.lut_native_bytes))
-        slot_fast_hashes.append(lut_fast_integrity_hash(look.lut_native_bytes))
+        slot_packed_ptrs[idx] = p_off
+        slot_hashes[idx] = lut_integrity_hash(look.lut_native_bytes)
+        slot_fast_hashes[idx] = lut_fast_integrity_hash(look.lut_native_bytes)
+        lut_sum_acc = (lut_sum_acc + int(np.frombuffer(packed_lut, "<u4").sum(dtype=np.uint64))) & 0xFFFFFFFF
 
     boot_lut_slot = default_active_slot if default_active_slot >= 1 else 1
     buf[LUT_STORE_BASE : LUT_STORE_BASE + LUT_SIZE_BYTES] = looks[boot_lut_slot - 1].lut_native_bytes
-    lut_sum = int(np.frombuffer(buf[LUT_PACKED_BASE : LUT_PACKED_BASE + len(looks) * LUT_PACKED_SLOT_BYTES], "<u4").sum(dtype=np.uint64) & 0xFFFFFFFF)
+    lut_sum = lut_sum_acc
 
-    # 1b. Patch Still Film Simulation & I.Q. menu descriptors IN PLACE (stock_desc->arr/x18 -> 0x00DE4000..0x00DE5800):
-    # - 0x000F (0x013A7D40, sub_prop=0x03D4): Fn / Quick Film Simulation list (11 stock + N custom)
-    # - 0x012F (0x013CD540, sub_prop=0x03D4): Main MENU -> I.Q. -> Film Simulation submenu (11 stock + N custom)
-    # - 0x0050 (0x013CE6A0): I.Q. Menu (26 rows: stock 22 + Leak Mode/Style + Date Stamp + Portrait Beauty)
-    # - 0x007E (0x013BCEE0, sub_prop=0x03D4): Q-Menu Film Simulation grid (17 stock + N custom)
+    # 1b. Patch Still Film Simulation & I.Q. menu descriptors IN PLACE (stock_desc->arr/x18 -> 0x00DE3800..0x00DE5800):
+    # - 0x000F (0x013A7D40, sub_prop=0x03D4): Fn / Quick Film Simulation list (11 stock + up to 16 custom)
+    # - 0x012F (0x013CD540, sub_prop=0x03D4): Main MENU -> I.Q. -> Film Simulation submenu (11 stock + up to 16 custom)
+    # - 0x0050 (0x013CE6A0): I.Q. Menu (29 rows: stock 22 + Halation + Film Strength + Silver Grain + Leak Mode/Style + Date Stamp + Portrait Beauty)
+    # - 0x007E (0x013BCEE0, sub_prop=0x03D4): Q-Menu Film Simulation grid (17 stock + up to 16 custom)
     # (Build #40 P1-5: BKT 0x0092/0x03DC & Movie 0x03D7 remain pure stock to prevent active_slot cross-talk!)
-    def clone_and_extend_film_menu(stock_desc: int, dst_base: int, template_row: int, x18_mode: str) -> int:
+    def clone_and_extend_film_menu(stock_desc: int, dst_base: int, template_row: int, x18_mode: str) -> tuple[int, int, int, int]:
         desc_hdr = bytearray(stock_ffboot[stock_desc : stock_desc + 0x28])
         st_arr, st_x18 = struct.unpack_from("<II", desc_hdr, 0x14)
         st_cnt = 0
@@ -1162,8 +1208,8 @@ def build_cfw_image(
             if st_cnt >= 48:
                 raise ValueError(f"Unbounded menu arr at {stock_desc:#x}")
         dst_arr = dst_base + 0x40
-        tot_rows = st_cnt + len(looks) + 1
-        dst_x18 = (dst_arr + tot_rows * 8 + 0x0F) & ~0x0F
+        max_rows = st_cnt + MAX_SLOTS + 1
+        dst_x18 = (dst_arr + max_rows * 8 + 0x0F) & ~0x0F
         buf[dst_base : dst_base + 0x28] = desc_hdr
         struct.pack_into("<II", buf, dst_base + 0x14, dst_arr, dst_x18)
         # Build #34: Patch stock descriptor's arr/x18 pointers IN PLACE so EVERY parent/child/ro_menu_tbl/rw_menu_tbl
@@ -1193,7 +1239,7 @@ def build_cfw_image(
         end_row = st_cnt + len(looks)
         struct.pack_into("<II", buf, dst_arr + end_row * 8, 0x7FFFFFFE, 0)
         buf[dst_x18 + end_row * 0x30 : dst_x18 + (end_row + 1) * 0x30] = b"\xff" * 0x30
-        return dst_x18 + (end_row + 1) * 0x30
+        return dst_x18 + max_rows * 0x30, dst_arr, dst_x18, st_cnt
 
     def clone_parent_menu_patch(
         stock_desc: int,
@@ -1433,18 +1479,18 @@ def build_cfw_image(
         buf[ea : ea + 32] = (en_s.encode("utf-16-le") + b"\x00\x00").ljust(32, b"\x00")[:32]
 
     grain_desc_zh = (
-        "关  恢复原厂颗粒",
-        "细柔  细腻齿感(关原厂)",
-        "电影  夜间团簇(关原厂)",
-        "粗粒  复古颗粒(关原厂)",
-        "重度  逼冲强粒(关原厂)",
+        "关  恢复原厂自带颗粒",
+        "细柔  细腻齿感(自动关原厂)",
+        "电影  夜间团簇(自动关原厂)",
+        "粗粒  复古颗粒(自动关原厂)",
+        "重度  逼冲强粒(自动关原厂)",
     )
     grain_desc_en = (
         "OFF - Restore Stock",
-        "FINE (Stock OFF)",
-        "CINE (Stock OFF)",
-        "COARSE (Stock OFF)",
-        "PUSH (Stock OFF)",
+        "FINE - Auto Stock OFF",
+        "CINE - Auto Stock OFF",
+        "COARSE - Auto Stock OFF",
+        "PUSH - Auto Stock OFF",
     )
     for di, (zh_d, en_d) in enumerate(zip(grain_desc_zh, grain_desc_en)):
         zh_d.encode("gb2312")
@@ -1467,24 +1513,125 @@ def build_cfw_image(
         ],
     ) <= GRAIN_TEXT_ZH_BASE
 
-    assert clone_and_extend_film_menu(0x013A7D40, MENU_000F_EXT_BASE, 5, "text_only") <= MENU_012F_EXT_BASE
-    assert clone_and_extend_film_menu(0x013CD540, MENU_012F_EXT_BASE, 5, "canister_text") <= MENU_0050_EXT_BASE
+    # Real-Time 3D LUT Film Strength (50% / 75% / 100% / 125% / 150%, subprop=0x05F3, I.Q. row=0x00AF)
+    fs_code_bytes, fs_apply_addr, fs_fast_addr = build_film_strength_blob(STRENGTH_CODE_BASE)
+    buf[STRENGTH_CODE_BASE : STRENGTH_CODE_BASE + len(fs_code_bytes)] = fs_code_bytes
+    struct.pack_into("<BBBBIII", buf, STRENGTH_STATE_BASE, 2, 2, boot_lut_slot, 0, 0, 0, 0)
+    _fs_gate_pc = STRENGTH_CODE_BASE + 0x400
+    _fs_fast_gate = _fs_gate_pc
+    _fs_gate_code_1 = ArmAssembler().asm(
+        f"""
+        push {{r2, r3, r12, lr}}
+        ldr r2, =0x{STRENGTH_STATE_BASE:08X}
+        ldrb r0, [r2, #0]
+        ldrb r1, [r2, #1]
+        cmp r0, #2
+        cmpeq r1, #2
+        moveq r0, #2
+        popeq {{r2, r3, r12, pc}}
+        ldr r0, [r12, #0x14]
+        mov r1, r6
+        ldr r3, =0x{fs_fast_addr:08X}
+        blx r3
+        pop {{r2, r3, r12, lr}}
+        cmp r0, #0
+        ldrlt r2, [r12, #0x14]
+        bx lr
+        """,
+        _fs_gate_pc,
+    )
+    buf[_fs_gate_pc : _fs_gate_pc + len(_fs_gate_code_1)] = _fs_gate_code_1
+    _fs_gate_pc = (_fs_gate_pc + len(_fs_gate_code_1) + 3) & ~3
+    _fs_apply_gate = _fs_gate_pc
+    _fs_gate_code_2 = ArmAssembler().asm(
+        f"""
+        push {{r2, r3, r12, lr}}
+        ldr r2, =0x{STRENGTH_STATE_BASE:08X}
+        ldrb r0, [r2, #0]
+        cmp r0, #2
+        strbeq r0, [r2, #1]
+        strbeq r6, [r2, #2]
+        moveq r0, #2
+        popeq {{r2, r3, r12, pc}}
+        ldr r0, [r12, #0x14]
+        mov r1, r6
+        ldr r3, =0x{fs_apply_addr:08X}
+        blx r3
+        pop {{r2, r3, r12, lr}}
+        str r6, [r12, #0x70]
+        ldr r2, [r12, #0x14]
+        mov r0, #0
+        bx lr
+        """,
+        _fs_gate_pc,
+    )
+    buf[_fs_gate_pc : _fs_gate_pc + len(_fs_gate_code_2)] = _fs_gate_code_2
+    assert _fs_gate_pc + len(_fs_gate_code_2) <= STRENGTH_CODE_BASE + 0x600
+
+    fs_labels_zh = ("胶片浓度", "50%", "75%", "100%", "125%", "150%")
+    fs_labels_en = ("FILM STRENGTH", "50%", "75%", "100%", "125%", "150%")
+    for ti, (zh_s, en_s) in enumerate(zip(fs_labels_zh, fs_labels_en)):
+        zh_s.encode("gb2312")
+        za = STRENGTH_TEXT_ZH_BASE + ti * 32
+        ea = STRENGTH_TEXT_EN_BASE + ti * 32
+        buf[za : za + 32] = (zh_s.encode("utf-16-le") + b"\x00\x00").ljust(32, b"\x00")[:32]
+        buf[ea : ea + 32] = (en_s.encode("utf-16-le") + b"\x00\x00").ljust(32, b"\x00")[:32]
+    fs_desc_zh = (
+        "50%  清淡通透，降低风格倾向",
+        "75%  柔和克制，日常耐看",
+        "100% 标准原味（默认）",
+        "125% 浓郁氛围（防断层保护）",
+        "150% 胶片特浓（高光柔限）",
+    )
+    fs_desc_en = (
+        "50% - Light subtle film look",
+        "75% - Soft balanced strength",
+        "100% - Standard look (default)",
+        "125% - Rich boost (anti-fold)",
+        "150% - Strong boost (clamped)",
+    )
+    for di, (zh_d, en_d) in enumerate(zip(fs_desc_zh, fs_desc_en)):
+        zh_d.encode("gb2312")
+        zda = STRENGTH_DESC_ZH_BASE + di * 64
+        eda = STRENGTH_DESC_EN_BASE + di * 64
+        buf[zda : zda + 64] = (zh_d.encode("utf-16-le") + b"\x00\x00").ljust(64, b"\x00")[:64]
+        buf[eda : eda + 64] = (en_d.encode("utf-16-le") + b"\x00\x00").ljust(64, b"\x00")[:64]
+    assert build_generic_iq_submenu(
+        MENU_STRENGTH_BASE,
+        0x041B,
+        0x05F3,
+        0x013CE6A0,
+        [
+            (0, 0xFA00031F, 0xFA00035D),   # 50%
+            (1, 0xFA000321, 0xFA00035F),   # 75%
+            (2, 0xFA000323, 0xFA000361),   # 100% (default)
+            (3, 0xFA000325, 0xFA000363),   # 125%
+            (4, 0xFA000327, 0xFA000365),   # 150%
+        ],
+    ) <= STRENGTH_TEXT_ZH_BASE
+
+    end_000f, arr_000f, x18_000f, stcnt_000f = clone_and_extend_film_menu(0x013A7D40, MENU_000F_EXT_BASE, 5, "text_only")
+    assert end_000f <= MENU_012F_EXT_BASE
+    end_012f, arr_012f, x18_012f, stcnt_012f = clone_and_extend_film_menu(0x013CD540, MENU_012F_EXT_BASE, 5, "canister_text")
+    assert end_012f <= MENU_0050_EXT_BASE
     assert clone_parent_menu_patch(
         0x013CE6A0,
         MENU_0050_EXT_BASE,
         0,
         0,
-        insert_after_row=5,  # Right below Grain Effect (row 5, 颗粒效果) -> 28 rows = 4 I.Q. pages!
+        insert_after_row=5,  # Right below Grain Effect (row 5, 颗粒效果) -> 29 rows!
         extra_rows=[
-            (0x0089, MENU_HAL_BASE, 0xFA000235),     # Build #41: 0x0089 has 0 stock menu & 0 Overlay cmp hits!
-            (0x00CF, MENU_GRAIN_BASE, 0xFA000301),   # Build #42+: 0x00CF has 0 stock menu & 0 Overlay cmp hits!
+            (0x0089, MENU_HAL_BASE, 0xFA000235),       # Build #41: 0x0089 has 0 stock menu & 0 Overlay cmp hits!
+            (0x00AF, MENU_STRENGTH_BASE, 0xFA00031D),  # Film Strength: 0x00AF unused in I.Q. menu (0 Overlay cmp hits)!
+            (0x00CF, MENU_GRAIN_BASE, 0xFA000301),     # Build #42+: 0x00CF has 0 stock menu & 0 Overlay cmp hits!
             (0x00E9, MENU_LEAK_MODE_BASE, 0xFA000201),
             (0x00EA, MENU_LEAK_STYLE_BASE, 0xFA000203),
             (0x00ED, MENU_STAMP_BASE, 0xFA000217),
-            (0x00CE, MENU_BEAUTY_BASE, 0xFA000229),  # Build #38: 0x00CE has 0 stock menu & 0 Overlay cmp hits!
+            (0x00CE, MENU_BEAUTY_BASE, 0xFA000229),    # Build #38: 0x00CE has 0 stock menu & 0 Overlay cmp hits!
         ],
     ) <= MENU_007E_EXT_BASE
-    assert clone_and_extend_film_menu(0x013BCEE0, MENU_007E_EXT_BASE, 5, "qgrid_icon") <= MENU_007E_EXT_BASE + 0x600
+    end_007e, arr_007e, x18_007e, stcnt_007e = clone_and_extend_film_menu(0x013BCEE0, MENU_007E_EXT_BASE, 5, "qgrid_icon")
+    assert end_007e <= MENU_007E_EXT_BASE + 0x800
 
     # 1c. Extend IMAGE SIZE (0x03B9) menus IN PLACE to 18 rows (L/M/S x {4:3, 3:2, 16:9, 1:1, 65:24})
     def extend_aspect_menu(stock_desc: int, dst_base: int, icon_slot_hi: int | None, with_text: bool, shared_arr_x18: tuple[int, int] | None = None) -> tuple[int, int, int]:
@@ -1583,21 +1730,24 @@ def build_cfw_image(
     base_widget_1 = bytearray(stock_ffboot[stock_pb_widget_ptr_1 : stock_pb_widget_ptr_1 + WIDGET_STRIDE])
     base_widget_2 = bytearray(stock_ffboot[stock_pb_widget_ptr_2 : stock_pb_widget_ptr_2 + WIDGET_STRIDE])
 
+    # Pre-populate RWX playback widgets at WIDGET_TABLE_BASE for ALL 16 slots (page1 @ +0x0000, page2 @ +WIDGET_PAGE_STRIDE)
+    for w_idx in range(MAX_SLOTS):
+        w1_off = WIDGET_TABLE_BASE + w_idx * WIDGET_STRIDE
+        w1_entry = bytearray(base_widget_1)
+        struct.pack_into("<I", w1_entry, 4, 0xFC000001 + w_idx)
+        buf[w1_off : w1_off + WIDGET_STRIDE] = w1_entry
+
+        w2_off = WIDGET_TABLE_BASE + WIDGET_PAGE_STRIDE + w_idx * WIDGET_STRIDE
+        w2_entry = bytearray(base_widget_2)
+        struct.pack_into("<I", w2_entry, 4, 0xFC000001 + w_idx)
+        buf[w2_off : w2_off + WIDGET_STRIDE] = w2_entry
+
     look_gvff_meta: list[tuple[str, int, str]] = []
     look_dial_meta: list[tuple[str, str]] = []
     look_sublcd_hashes: list[str] = []
+    sub_cursor = 0x40  # 16 * u32 RLE offset header (0x00..0x3F)
     for idx, look in enumerate(looks):
         m_off = META_BASE + idx * META_STRIDE
-        # +0x000: ptr table (4 * u32: name, line1, line2, line3)
-        # +0x010: name UTF-16LE (max 32 B)
-        # +0x030: ZH line1 UTF-16LE (max 64 B)
-        # +0x070: ZH line2 UTF-16LE (max 64 B)
-        # +0x0B0: ZH line3 UTF-16LE (max 64 B)
-        # +0x0F0: width(H), height(H), flags(B), exif_mode(H)
-        # +0x100: EN line1 UTF-16LE (max 64 B)
-        # +0x140: EN line2 UTF-16LE (max 64 B)
-        # +0x180: EN line3 UTF-16LE (max 64 B)
-        # +0x200: custom OpenVG GVFF canister buffer (exact full payload)
         name_addr = m_off + 0x010
         l1_addr = m_off + 0x030
         l2_addr = m_off + 0x070
@@ -1606,8 +1756,10 @@ def build_cfw_image(
         struct.pack_into("<4I", buf, m_off, name_addr, l1_addr, l2_addr, l3_addr)
         buf[name_addr : name_addr + 32] = (look.name[:12].encode("utf-16-le") + b"\x00\x00").ljust(32, b"\x00")[:32]
         for l_idx, line in enumerate(look.lines[:3]):
+            line_clean = line.replace("\u00b7", "/")
+            line_clean.encode("gb2312")
             la = m_off + 0x030 + l_idx * 0x40
-            buf[la : la + 64] = (line[:28].encode("utf-16-le") + b"\x00\x00").ljust(64, b"\x00")[:64]
+            buf[la : la + 64] = (line_clean[:28].encode("utf-16-le") + b"\x00\x00").ljust(64, b"\x00")[:64]
         en_lines = look.lines_en if any(look.lines_en) else look.lines
         for l_idx, line_en in enumerate(en_lines[:3]):
             la_en = m_off + 0x100 + l_idx * 0x40
@@ -1620,32 +1772,22 @@ def build_cfw_image(
         buf[gvff_addr : gvff_addr + len(custom_gvff)] = custom_gvff
         look_gvff_meta.append((tag, len(custom_gvff), hashlib.sha256(custom_gvff).hexdigest()))
 
-        # Synthesize 36x36 selected & unselected dial canister GVFF icons inside DIAL_ICON_STORE_BASE
+        # Synthesize 36x36 selected & unselected dial canister GVFF icons inside 16-slot DIAL_ICON_EXT_BASE
         dial_sel_gvff = build_custom_dial_icon_36x36(stock_dial_sel, tag)
         dial_unsel_gvff = build_custom_dial_icon_36x36(stock_dial_unsel, tag)
-        sel_addr = dial_cursor
-        sel_end = (sel_addr + len(dial_sel_gvff) + 3) & ~3
-        unsel_addr = sel_end
-        unsel_end = (unsel_addr + len(dial_unsel_gvff) + 3) & ~3
-        if unsel_end > DIAL_ICON_STORE_BASE + DIAL_ICON_MAX_BYTES:
-            raise ValueError(f"Dial icon pool overflow at slot {idx + 1}: {unsel_end:#x}")
+        if len(dial_sel_gvff) > DIAL_ICON_SLOT_CAP or len(dial_unsel_gvff) > DIAL_ICON_SLOT_CAP:
+            raise ValueError(f"Dial GVFF exceeds {DIAL_ICON_SLOT_CAP} B at slot {idx + 1}")
+        d_slot_base = DIAL_ICON_EXT_BASE + 0x80 + idx * (2 * DIAL_ICON_SLOT_CAP)
+        sel_addr = d_slot_base
+        unsel_addr = d_slot_base + DIAL_ICON_SLOT_CAP
         buf[sel_addr : sel_addr + len(dial_sel_gvff)] = dial_sel_gvff
         buf[unsel_addr : unsel_addr + len(dial_unsel_gvff)] = dial_unsel_gvff
-        struct.pack_into("<I", buf, DIAL_ICON_STORE_BASE + idx * 4, sel_addr)
-        struct.pack_into("<I", buf, DIAL_ICON_STORE_BASE + 0x1C + idx * 4, unsel_addr)
-        dial_cursor = unsel_end
+        struct.pack_into("<I", buf, DIAL_ICON_EXT_BASE + idx * 4, sel_addr)
+        struct.pack_into("<I", buf, DIAL_ICON_EXT_BASE + 0x40 + idx * 4, unsel_addr)
+        if idx < 7:
+            struct.pack_into("<I", buf, DIAL_ICON_STORE_BASE + idx * 4, sel_addr)
+            struct.pack_into("<I", buf, DIAL_ICON_STORE_BASE + 0x1C + idx * 4, unsel_addr)
         look_dial_meta.append((hashlib.sha256(dial_sel_gvff).hexdigest(), hashlib.sha256(dial_unsel_gvff).hexdigest()))
-
-        # Populate RWX playback widgets at WIDGET_TABLE_BASE (page1 @ +0x0000, page2 @ +WIDGET_PAGE_STRIDE)
-        w1_off = WIDGET_TABLE_BASE + idx * WIDGET_STRIDE
-        w1_entry = bytearray(base_widget_1)
-        struct.pack_into("<I", w1_entry, 4, 0xFC000001 + idx)  # Custom canister icon_id
-        buf[w1_off : w1_off + WIDGET_STRIDE] = w1_entry
-
-        w2_off = WIDGET_TABLE_BASE + WIDGET_PAGE_STRIDE + idx * WIDGET_STRIDE
-        w2_entry = bytearray(base_widget_2)
-        struct.pack_into("<I", w2_entry, 4, 0xFC000001 + idx)
-        buf[w2_off : w2_off + WIDGET_STRIDE] = w2_entry
 
         # Populate PackBits-RLE compressed 176x176 4bpp Rear Color Sub-LCD bitmap
         filmbox_blob = build_custom_filmbox_176x176(idx + 1, look.name, look.slug, tag)
@@ -1656,13 +1798,19 @@ def build_cfw_image(
             struct.pack_into("<I", buf, SUBLCD_ACTIVE_BASE, boot_lut_slot)
             buf[SUBLCD_ACTIVE_BASE + 0x20 : SUBLCD_ACTIVE_BASE + 0x20 + SUBLCD_BYTES] = filmbox_blob
         rle_blob = rle_compress_sublcd(filmbox_blob)
-        if idx == 0:
-            sub_cursor = 0x20
         struct.pack_into("<I", buf, SUBLCD_STORE_BASE + idx * 4, sub_cursor)
         if sub_cursor + len(rle_blob) > SUBLCD_RLE_BYTES:
             raise ValueError(f"SubLCD RLE pool overflow at slot {idx + 1}: {sub_cursor + len(rle_blob)} > {SUBLCD_RLE_BYTES}")
         buf[SUBLCD_STORE_BASE + sub_cursor : SUBLCD_STORE_BASE + sub_cursor + len(rle_blob)] = rle_blob
         sub_cursor += len(rle_blob)
+
+    # Pre-seed safe non-zero fallback pointers for dynamic SD slots len(looks)..15 (preemption-safe!)
+    fallback_sel = struct.unpack_from("<I", buf, DIAL_ICON_EXT_BASE)[0]
+    fallback_unsel = struct.unpack_from("<I", buf, DIAL_ICON_EXT_BASE + 0x40)[0]
+    for d_idx in range(len(looks), MAX_SLOTS):
+        struct.pack_into("<I", buf, DIAL_ICON_EXT_BASE + d_idx * 4, fallback_sel)
+        struct.pack_into("<I", buf, DIAL_ICON_EXT_BASE + 0x40 + d_idx * 4, fallback_unsel)
+        struct.pack_into("<I", buf, SUBLCD_STORE_BASE + d_idx * 4, 0x40)
 
     # 3. Populate CFW_STATE struct at STATE_BASE (0x00DAF000)
     struct.pack_into(
@@ -1681,7 +1829,7 @@ def build_cfw_image(
     struct.pack_into("<I", buf, STATE_BASE + 0x40, SUBLCD_STORE_BASE)
     struct.pack_into("<I", buf, STATE_BASE + 0x44, 0)
     struct.pack_into("<I", buf, STATE_BASE + 0x48, 0)
-    struct.pack_into("<3I", buf, STATE_BASE + 0x70, boot_lut_slot, LUT_PACKED_BASE, SUBLCD_ACTIVE_BASE)
+    struct.pack_into("<3I", buf, STATE_BASE + 0x70, boot_lut_slot, LUT_SLOT_DIR_BASE, SUBLCD_ACTIVE_BASE)
     buf[STATE_BASE + 0x3C] = 0xFF  # Build #29: init last_isp_film to 0xFF (not 0x00 PROVIA!) so boot never leaks halation
     buf[STATE_BASE + 0x7E] = 0 if enable_sd_log else 1  # Mute synchronous UI-thread SD logger in Beta 1 unless --enable-sd-log
     # Build #27: NVRAM-Safe shadow banks for 0x03B9 (UI_SETP_PIXEL) and 0x03BD (UI_SETP_ASPECT), 0xFF = use stock $BACKUP
@@ -1710,12 +1858,16 @@ def build_cfw_image(
     symbols: dict[str, int] = {}
 
     def verify_lut_asm(tag: str, fast_steady: bool = False) -> str:
-        hashes_words = "\n        ".join(f".word 0x{h:08X}" for h in slot_hashes)
-        fast_words = "\n        ".join(f".word 0x{h:08X}" for h in slot_fast_hashes)
         if fast_steady:
             steady_entry = f"beq fast_check_{tag}"
             fast_block = f"""
     fast_check_{tag}:
+        bl 0x{_fs_fast_gate:08X}
+        cmp r0, #1
+        beq hash_mismatch_{tag}
+        cmp r0, #0
+        movlt r3, #0
+        blt ok_{tag}
         ldr r2, [r12, #0x14]
         ldr r3, [r2, #0x04]
         cmp r3, #0x1000
@@ -1736,21 +1888,17 @@ def build_cfw_image(
         add r1, r1, #0x100
         cmp r1, r8
         bne fast_loop_{tag}
-        adr r4, fast_hashes_tbl_{tag}
+        ldr r4, [r12, #0x74]
+        add r4, r4, #0x80
         ldr r4, [r4, r7, lsl #2]
         cmp r3, r4
         bne hash_mismatch_{tag}
         mov r3, #0
         b ok_{tag}
             """
-            fast_tbl = f"""
-    fast_hashes_tbl_{tag}:
-        {fast_words}
-            """
         else:
             steady_entry = f"beq check_hash_{tag}"
             fast_block = ""
-            fast_tbl = ""
         return f"""
         push {{r0, r1, r4, r5, r6, r7, r8, r9, r10, lr}}
         mov r6, r2
@@ -1763,9 +1911,12 @@ def build_cfw_image(
         mov r10, #1
         mov r0, #0
         str r0, [r12, #0x70]
-        movw r5, #0x4800
-        ldr r0, [r12, #0x74]
-        mla r0, r7, r5, r0
+        mov r0, r6
+        bl 0x{symbols['seg0_ensure_xlk_slot']:08X}
+        ldr r5, [r12, #0x74]
+        ldr r0, [r5, r7, lsl #2]
+        cmp r0, #0
+        beq hash_mismatch_{tag}
         ldr r1, [r12, #0x14]
         add r8, r1, #0x8000
         mov r9, #0
@@ -1803,6 +1954,10 @@ def build_cfw_image(
         add r1, r1, #16
         cmp r1, r8
         bne unpack_loop_{tag}
+        bl 0x{_fs_apply_gate:08X}
+        cmp r0, #0
+        moveq r3, #0
+        beq ok_{tag}
     check_hash_{tag}:
         ldr r2, [r12, #0x14]
         ldr r3, [r2, #0x04]
@@ -1819,7 +1974,8 @@ def build_cfw_image(
         ror r3, r3, #27
         cmp r1, r8
         bne hash_loop_{tag}
-        adr r4, hashes_tbl_{tag}
+        ldr r4, [r12, #0x74]
+        add r4, r4, #0x40
         ldr r4, [r4, r7, lsl #2]
         cmp r3, r4
         bne hash_mismatch_{tag}
@@ -1837,15 +1993,64 @@ def build_cfw_image(
         pop {{r0, r1, r4, r5, r6, r7, r8, r9, r10, lr}}
         bx lr
     .ltorg
-    hashes_tbl_{tag}:
-        {hashes_words}
-    {fast_tbl}
         """
 
     # ------------------------------------------------------------------
     # 4A. Assemble Seg0 R-X Cave (0x012A50FC)
     # ------------------------------------------------------------------
     seg0_pc = SEG0_CAVE_START
+    # seg0_ensure_xlk_slot(r0=slot): syncs dynamic A:\XP3LOOK\LOOK_XX.BIN when sd_mask bit (slot-1) is set,
+    # cached_slot != slot, and *(u32*)0x0199353C != 0. Checks dir->sd_mask first so Test 8 Seg0-only isolation never faults!
+    symbols["seg0_ensure_xlk_slot"] = seg0_pc
+    c_xlk_sync = asm.asm(
+        f"""
+        cmp r0, #1
+        bxlo lr
+        cmp r0, #{MAX_SLOTS}
+        bxhi lr
+        push {{r0-r5, r12, lr}}
+        ldr r4, =0x{LUT_SLOT_DIR_BASE:08X}
+        ldr r1, [r4, #0xC0]
+        ldr r2, =0x{XLK_DIR_MAGIC:08X}
+        cmp r1, r2
+        bne xlk_sync_ret
+        sub r2, r0, #1
+        ldr r1, [r4, #0xC8]
+        lsr r1, r1, r2
+        tst r1, #1
+        beq xlk_sync_ret
+        ldr r1, [r4, #0xCC]
+        cmp r1, r0
+        beq xlk_sync_ret
+        ldr r1, =0x0199353C
+        ldr r1, [r1]
+        cmp r1, #0
+        beq xlk_sync_ret
+        ldr r12, xlk_sync_ptr
+        cmp r12, #0
+        beq xlk_sync_ret
+        bic r2, r12, #1
+        ldr r2, [r2]
+        cmp r2, #0
+        beq xlk_sync_ret
+        mov r1, r0
+        mov r0, r4
+        blx r12
+    xlk_sync_ret:
+        pop {{r0-r5, r12, pc}}
+    .ltorg
+    .balign 4
+    xlk_sync_ptr:
+        .word 0xDEAD0057
+        """,
+        seg0_pc,
+    )
+    buf[seg0_pc : seg0_pc + len(c_xlk_sync)] = c_xlk_sync
+    _xlk_ptr_idx = c_xlk_sync.find(struct.pack("<I", 0xDEAD0057))
+    assert _xlk_ptr_idx >= 0, "Missing xlk_sync_ptr placeholder"
+    seg0_xlk_patch_addr = seg0_pc + _xlk_ptr_idx
+    seg0_pc = (seg0_pc + len(c_xlk_sync) + 3) & ~3
+
     symbols["seg0_verify_lut"] = seg0_pc
     c_ver0 = asm.asm(verify_lut_asm("seg0", fast_steady=True), seg0_pc)
     buf[seg0_pc : seg0_pc + len(c_ver0)] = c_ver0
@@ -2076,6 +2281,9 @@ def build_cfw_image(
         movw r12, #0x04D7
         cmp r0, r12
         beq xlate_leak_mode
+        movw r12, #0x05F3
+        cmp r0, r12
+        beq xlate_leak_mode
         movw r12, #0x03D4
         cmp r0, r12
         bne stock_xlate
@@ -2195,11 +2403,28 @@ def build_cfw_image(
         movw r12, #0x04D7
         cmp r0, r12
         beq set_grain_mode
+        movw r12, #0x05F3
+        cmp r0, r12
+        beq set_strength_mode
         cmp r0, #0x00C4
         bne spset_check_film
         push {{r4, r5, r6, r7, fp, lr}}
         bl 0x{symbols['seg0_invalidate_bank_state']:08X}
         b 0x{HOOK_SUBPROP_SET + 4:08X}
+    set_strength_mode:
+        cmp r2, #0
+        bne set_strength_done
+        cmp r1, #4
+        movhi r1, #2
+        ldr r12, =0x{STRENGTH_STATE_BASE:08X}
+        ldrb r0, [r12, #0]
+        cmp r1, r0
+        strbne r1, [r12, #0]
+        movne r0, #0xFF
+        strbne r0, [r12, #1]
+    set_strength_done:
+        mov r0, #1
+        bx lr
     set_grain_mode:
         ldr pc, [pc, #-4]
         .word 0x00000000
@@ -2306,318 +2531,51 @@ def build_cfw_image(
     grain_tramp_addr = seg0_pc + _idx_g + 4
     seg0_pc = (seg0_pc + len(code_spset) + 3) & ~3
 
-    # cfw_apply_slot_recipe(r0=slot): applies preset IQ parameters via 0x00FB2988 during outer 0x00FB061C..0x00FB04DC batch.
-    # Build #40 P0-4 + P1-6:
-    # - Skips when u8 [0x01A54A23] == 1 (boIsCustomSetSaveMode custom-bank edit mode).
-    # - Maps WB mode (0..11) to real 12-way WB Shift R (0x0403..0x040E, Kelvin 8 -> 0x0407) & B (sp_r+0x1A, Kelvin -> 0x0421).
-    # - Stores real active bank u8 [0x01A54A25], snap_wb_mode (+0x13), and bank_epoch (+0x18 vs +0x1C) to prevent cross-bank contamination.
-    symbols["cfw_apply_slot_recipe"] = seg0_pc
-    code_rcp = asm.asm(
-        f"""
-        push {{r4-r10, fp, lr}}
-        sub sp, sp, #272
-        mov r5, r0
-        ldr r0, =0x01A54A23
-        ldrb r0, [r0]
-        cmp r0, #1
-        beq rcp_done
-        cmp r5, #0
-        bne rcp_custom_entry
-
-        ldr r9, =0x{STOCK_IQ_SNAP_BASE:08X}
-        ldrb r0, [r9, #0x10]
-        cmp r0, #0
-        beq rcp_done
-        mov r0, #0
-        strb r0, [r9, #0x10]
-        ldr r0, =0x01A54A25
-        ldrb r0, [r0]
-        ldrb r1, [r9, #0x11]
-        cmp r1, r0
-        bne rcp_done
-        ldr r0, [r9, #0x18]
-        ldr r1, [r9, #0x1C]
-        cmp r0, r1
-        bne rcp_done
-        ldrb r7, [r9, #0x12]
-        cmp r7, #0
-        beq rcp_done
-        bl 0x0104B1FC
-        mov r6, r0
-        ldr r0, [r9, #0x14]
-        add r0, r0, #1
-        str r0, [r9, #0x14]
-        mov r8, r9
-        b rcp_apply_entry
-
-    rcp_custom_entry:
-        ldr r4, =0x{RECIPE_STORE_BASE:08X}
-        ldr r0, [r4, #0x00]
-        ldr r1, =0x{RECIPE_BIN_MAGIC:08X}
-        cmp r0, r1
-        bne rcp_done
-        cmp r5, #1
-        blo rcp_done
-        cmp r5, #7
-        bhi rcp_done
-
-        ldr r0, [r4, #0x08]
-        cmp r0, #0
-        bne rcp_check_mode
-        mov r0, #1
-        str r0, [r4, #0x08]
-        ldr r0, =0x0199353C
-        ldr r0, [r0]
-        cmp r0, #0
-        beq rcp_check_mode
-
-        mov r0, #0
-        bl 0x0114DC1C
-        cmp r0, #0x41
-        blt rcp_sd_try1
-        cmp r0, #0x5A
-        bgt rcp_sd_try1
-        mov r6, r0
-        bl 0x0114D490
-        cmp r0, #0
-        beq rcp_sd_have_drv
-    rcp_sd_try1:
-        mov r0, #1
-        bl 0x0114DC1C
-        cmp r0, #0x41
-        blt rcp_check_mode
-        cmp r0, #0x5A
-        bgt rcp_check_mode
-        mov r6, r0
-        bl 0x0114D490
-        cmp r0, #0
-        bne rcp_check_mode
-
-    rcp_sd_have_drv:
-        add r8, sp, #240
-        strb r6, [r8]
-        adr r1, rcp_path_tail
-        add r2, r8, #1
-    rcp_cp_path:
-        ldrb r0, [r1], #1
-        strb r0, [r2], #1
-        cmp r0, #0
-        bne rcp_cp_path
-
-        mov r0, r8
-        mov r1, #0
-        bl 0x0114E660
-        cmp r0, #0
-        beq rcp_check_mode
-        mov r9, r0
-        mov r1, #{RECIPE_BIN_SIZE}
-        mov r2, sp
-        bl 0x0114E7C0
-        mov r6, r0
-        mov r0, r9
-        bl 0x0114E754
-        cmp r6, #{RECIPE_BIN_SIZE}
-        bne rcp_check_mode
-        ldr r0, [sp, #0x00]
-        ldr r1, =0x{RECIPE_BIN_MAGIC:08X}
-        cmp r0, r1
-        bne rcp_check_mode
-        ldr r0, [sp, #0x04]
-        cmp r0, #2
-        bhi rcp_check_mode
-        str r0, [r4, #0x04]
-        mov r1, #0x10
-    rcp_cp_entries:
-        ldr r0, [sp, r1]
-        str r0, [r4, r1]
-        add r1, r1, #4
-        cmp r1, #{RECIPE_BIN_SIZE}
-        blo rcp_cp_entries
-
-    rcp_check_mode:
-        ldr r7, [r4, #0x04]
-        cmp r7, #0
-        beq rcp_done
-        sub r0, r5, #1
-        add r8, r4, #0x10
-        add r8, r8, r0, lsl #5
-        ldr r0, [r8, #0x10]
-        tst r0, #1
-        beq rcp_done
-
-        bl 0x0104B1FC
-        mov r6, r0
-
-        ldr r9, =0x{STOCK_IQ_SNAP_BASE:08X}
-        ldrb r0, [r9, #0x10]
-        cmp r0, #0
-        beq rcp_take_snap
-        ldr r0, =0x01A54A25
-        ldrb r0, [r0]
-        ldrb r1, [r9, #0x11]
-        cmp r0, r1
-        bne rcp_take_snap
-        ldr r0, [r9, #0x18]
-        ldr r1, [r9, #0x1C]
-        cmp r0, r1
-        beq rcp_apply_entry
-    rcp_take_snap:
-        push {{r4, r5}}
-        adr r4, rcp_tex_sps
-        mov r5, #0
-    snap_tex_loop:
-        ldrh r0, [r4], #2
-        mov r1, #0
-        mov r2, #0
-        mov r3, r6
-        bl 0x00FFE944
-        strb r0, [r9, r5]
-        add r5, r5, #1
-        cmp r5, #10
-        blo snap_tex_loop
-        ldr r0, =0x03E9
-        mov r1, #0
-        mov r2, #0
-        mov r3, r6
-        bl 0x00FFE944
-        strb r0, [r9, #0x0A]
-        ldr r0, =0x035C
-        mov r1, #0
-        mov r2, #0
-        mov r3, r6
-        bl 0x00FFE944
-        strb r0, [r9, #0x0B]
-        strb r0, [r9, #0x13]
-        mov r5, r0
-        ldr r0, =0x035E
-        mov r1, #0
-        mov r2, #0
-        mov r3, r6
-        bl 0x00FFE944
-        strh r0, [r9, #0x0C]
-        cmp r5, #11
-        movhi r5, #0
-        adr r4, rcp_wb_shift_r_off
-        ldrb r4, [r4, r5]
-        add r4, r4, #0x0400
-        mov r0, r4
-        mov r1, #0
-        mov r2, #0
-        mov r3, r6
-        bl 0x00FFE944
-        strb r0, [r9, #0x0E]
-        add r0, r4, #0x1A
-        mov r1, #0
-        mov r2, #0
-        mov r3, r6
-        bl 0x00FFE944
-        strb r0, [r9, #0x0F]
-        mov r0, #1
-        strb r0, [r9, #0x10]
-        ldr r0, =0x01A54A25
-        ldrb r0, [r0]
-        strb r0, [r9, #0x11]
-        strb r7, [r9, #0x12]
-        ldr r0, [r9, #0x1C]
-        str r0, [r9, #0x18]
-        pop {{r4, r5}}
-
-    rcp_apply_entry:
-        adr r9, rcp_tex_sps
-        mov r10, #0
-    rcp_tex_loop:
-        ldrh r0, [r9], #2
-        ldrb r1, [r8, r10]
-        cmp r10, #0
-        ldreq r12, rcp_grain_guard_ptr
-        blxeq r12
-        mov r2, #0
-        mov r3, r6
-        bl 0x00FB2988
-        add r10, r10, #1
-        cmp r10, #10
-        blo rcp_tex_loop
-
-        cmp r7, #2
-        blo rcp_applied
-        ldr r0, =0x03E9
-        ldrb r1, [r8, #0x0A]
-        mov r2, #0
-        mov r3, r6
-        bl 0x00FB2988
-
-        ldr r0, =0x035C
-        ldrb r1, [r8, #0x0B]
-        mov r10, r1
-        mov r2, #0
-        mov r3, r6
-        bl 0x00FB2988
-
-        cmp r5, #0
-        beq rcp_chk_k_val
-        cmp r10, #8
-        bne rcp_set_wb_shift
-    rcp_chk_k_val:
-        ldrh r1, [r8, #0x0C]
-        ldr r0, =2500
-        cmp r1, r0
-        blo rcp_set_wb_shift
-        ldr r0, =0x035E
-        mov r2, #0
-        mov r3, r6
-        bl 0x00FB2988
-
-    rcp_set_wb_shift:
-        cmp r10, #11
-        movhi r10, #0
-        adr r9, rcp_wb_shift_r_off
-        ldrb r10, [r9, r10]
-        add r10, r10, #0x0400
-        mov r0, r10
-        ldrb r1, [r8, #0x0E]
-        mov r2, #0
-        mov r3, r6
-        bl 0x00FB2988
-
-        add r0, r10, #0x1A
-        ldrb r1, [r8, #0x0F]
-        mov r2, #0
-        mov r3, r6
-        bl 0x00FB2988
-
-    rcp_applied:
-        cmp r5, #0
-        beq rcp_done
-        ldr r0, [r4, #0x0C]
-        add r0, r0, #1
-        str r0, [r4, #0x0C]
-
-    rcp_done:
-        add sp, sp, #272
-        pop {{r4-r10, fp, pc}}
+    # Mix per-shot ASCII timestamp (cap_ptr + 0x3044 "YYYY:MM:DD HH:MM:SS") + Murmur3 fmix32 into leak seed
+    # inside seg0_rx so 160/640/Main of the same shot stay 100% synced while consecutive shots & reboots never replay.
+    symbols["seg0_mix_leak_seed"] = seg0_pc
+    c_lmix = asm.asm(
+        """
+        push {r4, r5, r6, lr}
+        cmp r1, #0x01000000
+        blo lmix_fmix
+        cmp r1, #0x40000000
+        bhs lmix_fmix
+        movw r4, #0x3044
+        add r1, r1, r4
+        ldrb r4, [r1, #4]
+        cmp r4, #0x3A
+        bne lmix_fmix
+        ldrb r4, [r1, #13]
+        cmp r4, #0x3A
+        bne lmix_fmix
+        ldr r5, =0x01000193
+        mov r4, #5
+    lmix_lp:
+        ldrb r6, [r1, r4]
+        eor r0, r0, r6
+        mul r0, r0, r5
+        add r4, r4, #1
+        cmp r4, #19
+        blo lmix_lp
+    lmix_fmix:
+        eor r0, r0, r0, lsr #16
+        ldr r4, =0x85EBCA6B
+        mul r0, r0, r4
+        eor r0, r0, r0, lsr #13
+        ldr r4, =0xC2B2AE35
+        mul r0, r0, r4
+        eor r0, r0, r0, lsr #16
+        pop {r4, r5, r6, pc}
     .ltorg
-    .balign 2
-    rcp_tex_sps:
-        .hword 0x00CA, 0x00CB, 0x036C, 0x00CD, 0x00CE, 0x03FC, 0x03FE, 0x03F6, 0x03F8, 0x036A
-    rcp_grain_guard_ptr:
-        .word 0xDEADBEEF
-    .balign 4
-    rcp_wb_shift_r_off:
-        .byte 3, 8, 9, 10, 11, 12, 13, 14, 7, 4, 5, 6
-    .balign 4
-    rcp_path_tail:
-        .byte 0x3A, 0x5C, 0x58, 0x50, 0x33, 0x52, 0x43, 0x50, 0x2E, 0x42, 0x49, 0x4E, 0x00, 0x00, 0x00, 0x00
         """,
         seg0_pc,
     )
-    buf[seg0_pc : seg0_pc + len(code_rcp)] = code_rcp
-    _rcp_guard_idx = code_rcp.find(struct.pack("<I", 0xDEADBEEF))
-    assert _rcp_guard_idx >= 0, "Missing rcp_grain_guard_ptr placeholder"
-    rcp_grain_guard_patch_addr = seg0_pc + _rcp_guard_idx
-    seg0_pc = (seg0_pc + len(code_rcp) + 3) & ~3
+    buf[seg0_pc : seg0_pc + len(c_lmix)] = c_lmix
+    seg0_pc = (seg0_pc + len(c_lmix) + 3) & ~3
 
-    # hook_subprop_notify: hooked at 0x00FFE92C (`cmp r0, #1`)
-    # Triggers 0x00FB04DC LiveView refresh and applies slot-linked IQ recipe (1) or restores stock snapshot (2).
+    # cfw_apply_slot_recipe relocated to OVERLAY_CAVE5 (freeing ~1.2 KiB in seg0_rx!).
+    # Guarded by non-zero instruction check `[r12] != 0` so Seg0 remains 100% self-contained if OVL 0 is unpopulated.
     symbols["hook_subprop_notify"] = seg0_pc
     code_spn = asm.asm(
         f"""
@@ -2641,16 +2599,31 @@ def build_cfw_image(
         cmp r2, #2
         moveq r0, #0
         ldrbne r0, [r12, #0x3E]
-        bl 0x{symbols['cfw_apply_slot_recipe']:08X}
+        cmp r0, #0
+        blne 0x{symbols['seg0_ensure_xlk_slot']:08X}
+        ldr r12, spn_rcp_ptr
+        cmp r12, #0
+        beq spn_after_rcp
+        ldr r3, [r12, #0]
+        cmp r3, #0
+        blxne r12
+    spn_after_rcp:
         pop {{r0-r3, r12, lr}}
         mov r0, #1
     done_spnotify:
         cmp r0, #1
         b 0x{HOOK_SUBPROP_NOTIFY + 4:08X}
+    .ltorg
+    .balign 4
+    spn_rcp_ptr:
+        .word 0xDEAD0053
         """,
         seg0_pc,
     )
     buf[seg0_pc : seg0_pc + len(code_spn)] = code_spn
+    _spn_rcp_idx = code_spn.find(struct.pack("<I", 0xDEAD0053))
+    assert _spn_rcp_idx >= 0, "Missing spn_rcp_ptr placeholder"
+    spn_rcp_patch_addr = seg0_pc + _spn_rcp_idx
     seg0_pc = (seg0_pc + len(code_spn) + 3) & ~3
 
     # Build #40 P1-6: seg0_hook_copy_custom_bank hooked at 0x0100F638 (`push {r4, r5, r6, r7, fp, lr}`)
@@ -2927,6 +2900,9 @@ def build_cfw_image(
         cmp r0, r12
         movweq r1, #0x139
         beq do_vprop_read
+        movw r12, #0x05F3
+        cmp r0, r12
+        beq do_strength_read
         movw r12, #0x04D7
         cmp r0, r12
         bne stock_vprop_get
@@ -2940,6 +2916,20 @@ def build_cfw_image(
         cmp r0, r3
         bne vprop_ret0
         ldrb r0, [r2, r1]
+        pop {{fp, pc}}
+    do_strength_read:
+        movw r2, #0x{STATE_BASE & 0xFFFF:04X}
+        movt r2, #0x{(STATE_BASE >> 16) & 0xFFFF:04X}
+        ldr r0, [r2, #0x00]
+        movw r3, #0x{STATE_MAGIC & 0xFFFF:04X}
+        movt r3, #0x{(STATE_MAGIC >> 16) & 0xFFFF:04X}
+        cmp r0, r3
+        movne r0, #2
+        popne {{fp, pc}}
+        ldr r2, =0x{STRENGTH_STATE_BASE:08X}
+        ldrb r0, [r2, #0]
+        cmp r0, #4
+        movhi r0, #2
         pop {{fp, pc}}
     vprop_ret0:
         mov r0, #0
@@ -2963,10 +2953,11 @@ def build_cfw_image(
     buf[seg1_pc : seg1_pc + len(c_ver1)] = c_ver1
     seg1_pc = (seg1_pc + len(c_ver1) + 3) & ~3
 
-    # Build #31/#40: cfw_sd_log_emit(tag, arg1, latch_off, latch_val) is conditionally assembled ONLY with --enable-sd-log,
-    # reclaiming ~800 B of Seg1 Cave 1 headroom in default production builds.
+    # cfw_sd_log_emit(tag, arg1, latch_off, latch_val) is conditionally assembled ONLY with --enable-sd-log,
+    # placed in verified RWX gap SD_LOG_CODE_BASE (0x00E05800..0x00E05C00) so Seg1 Cave 1 keeps ample headroom.
     if enable_sd_log:
-        symbols["cfw_sd_log_emit"] = seg1_pc
+        sdlog_pc = SD_LOG_CODE_BASE
+        symbols["cfw_sd_log_emit"] = sdlog_pc
         code_sdlog = asm.asm(
             f"""
         push {{r4-r10, fp, lr}}
@@ -3182,20 +3173,21 @@ def build_cfw_image(
     path_tail:
         .byte 0x3A, 0x5C, 0x58, 0x50, 0x33, 0x43, 0x46, 0x57, 0x2E, 0x4C, 0x4F, 0x47, 0x00, 0x00, 0x00, 0x00
         """,
-            seg1_pc,
+            sdlog_pc,
         )
-        buf[seg1_pc : seg1_pc + len(code_sdlog)] = code_sdlog
-        seg1_pc = (seg1_pc + len(code_sdlog) + 3) & ~3
+        assert len(code_sdlog) <= 0x400, f"SD_LOG_CODE overflow: {len(code_sdlog)}"
+        buf[sdlog_pc : sdlog_pc + len(code_sdlog)] = code_sdlog
 
     # hook_ui_prop_visible: hooked at 0x01F06FD0 (`push {r4, r5, r6, r7, r8, sb, sl, fp, lr}`)
     # Evaluates visibility/enable state of custom menu rows 0x81..0x80+N using PRO Neg. Std (12) rules,
-    # aspect rows 4:3 / 65:24, and Build #34 standalone I.Q. Light Leak rows (0x0009: 0x00E9/0x00EA, 0x07BF, 0x07D0).
+    # aspect rows 4:3 / 65:24, and standalone I.Q. rows (0x0009: 0x0089/0x00AF/0x00CF/0x00E9/0x00EA/0x00ED/0x00CE).
     symbols["hook_ui_prop_visible"] = seg1_pc
     c_uivis = asm.asm(
         f"""
         cmp r0, #0x0009
         bne chk_leak_sub_uivis
         cmp r1, #0x0089
+        cmpne r1, #0x00AF
         cmpne r1, #0x00CF
         cmpne r1, #0x00E9
         cmpne r1, #0x00EA
@@ -3209,6 +3201,8 @@ def build_cfw_image(
         movwne r12, #0x0611
         cmpne r0, r12
         movwne r12, #0x04D7
+        cmpne r0, r12
+        movwne r12, #0x05F3
         cmpne r0, r12
         bne chk_leak_style_uivis
         cmp r1, #4
@@ -3694,9 +3688,14 @@ def build_cfw_image(
         "hook_icon_ptr": f"""
             cmp r3, #0
             beq banner_ptr_{'{'}lbl{'}'}
+            cmp r3, #3
+            bhs asp_ptr_{'{'}lbl{'}'}
             cmp r3, #2
-            movlt r12, #0x00
-            moveq r12, #0x1C
+            ldrlo r0, =0x{DIAL_ICON_EXT_BASE:08X}
+            ldreq r0, =0x{DIAL_ICON_EXT_BASE + 0x40:08X}
+            ldr r0, [r0, r2, lsl #2]
+            bx lr
+        asp_ptr_{'{'}lbl{'}'}:
             cmp r3, #3
             moveq r12, #0x38
             cmp r3, #4
@@ -3722,7 +3721,6 @@ def build_cfw_image(
         ("hook_icon_w", HOOK_ICON_W),
         ("hook_icon_h", HOOK_ICON_H),
         ("hook_icon_fmt", HOOK_ICON_FMT),
-        ("hook_icon_ptr", HOOK_ICON_PTR),
     ):
         symbols[lbl] = ovl_pc
         body = icon_bodies[lbl].replace("{lbl}", lbl)
@@ -3859,6 +3857,37 @@ def build_cfw_image(
         if enable_sd_log
         else ""
     )
+    sublcd_eager_xlk_asm = (
+        ""
+        if enable_sd_log
+        else f"""
+        movw r0, #0x011E
+        cmp r1, r0
+        blo sublcd_no_eager_xlk
+        movw r0, #0x0130
+        cmp r1, r0
+        bhi sublcd_no_eager_xlk
+        ldr r0, [r2, #0x00]
+        movw r3, #0x{STATE_MAGIC & 0xFFFF:04X}
+        movt r3, #0x{(STATE_MAGIC >> 16) & 0xFFFF:04X}
+        cmp r0, r3
+        bne sublcd_no_eager_xlk
+        ldr r0, =0x0199353C
+        ldr r0, [r0]
+        cmp r0, #0
+        beq sublcd_no_eager_xlk
+        ldr r0, =0x{LUT_SLOT_DIR_BASE:08X}
+        ldr r3, [r0, #0xC4]
+        cmp r3, #0
+        bne sublcd_no_eager_xlk
+        push {{r0-r3, r12, lr}}
+        mov r1, #0
+        ldr r12, sublcd_xlk_ptr
+        blx r12
+        pop {{r0-r3, r12, lr}}
+    sublcd_no_eager_xlk:
+        """
+    )
     code_sublcd_w = asm.asm(
         f"""
         ldr r1, [r5, #4]
@@ -3866,6 +3895,7 @@ def build_cfw_image(
         movt r2, #0x{(STATE_BASE >> 16) & 0xFFFF:04X}
         {sdlog_sublcd_asm}
     sublcd_check_replace:
+        {sublcd_eager_xlk_asm}
         movw r0, #0x012D
         cmp r1, r0
         beq sublcd_host_match
@@ -3907,6 +3937,21 @@ def build_cfw_image(
         ldr r0, [r2, #0x40]
         cmp r0, #0
         beq stock_sublcd_widget
+        ldr r0, =0x{LUT_SLOT_DIR_BASE:08X}
+        ldr r12, [r0, #0xC8]
+        sub r1, r3, #1
+        lsr r12, r12, r1
+        tst r12, #1
+        beq sublcd_skip_xlk
+        ldr r12, [r0, #0xCC]
+        cmp r12, r3
+        beq sublcd_skip_xlk
+        push {{r0-r3, r12, lr}}
+        mov r1, r3
+        ldr r12, sublcd_xlk_ptr
+        blx r12
+        pop {{r0-r3, r12, lr}}
+    sublcd_skip_xlk:
         movw r0, #0x{SUBLCD_GLYPH_BASE:04X}
         add r1, r0, r3
         ldr r0, [r2, #0x44]
@@ -3914,10 +3959,17 @@ def build_cfw_image(
         str r0, [r2, #0x44]
     stock_sublcd_widget:
         b 0x{HOOK_SUBLCD_WIDGET + 4:08X}
+    .ltorg
+    .balign 4
+    sublcd_xlk_ptr:
+        .word 0xDEAD0054
         """,
         ovl_pc,
     )
     buf[ovl_pc : ovl_pc + len(code_sublcd_w)] = code_sublcd_w
+    _sub_xlk_idx = code_sublcd_w.find(struct.pack("<I", 0xDEAD0054))
+    assert _sub_xlk_idx >= 0, "Missing sublcd_xlk_ptr placeholder"
+    sublcd_xlk_patch_addr = ovl_pc + _sub_xlk_idx
     ovl_pc = (ovl_pc + len(code_sublcd_w) + 3) & ~3
 
     # hook_sublcd_iso: hooked at 0x038EEC14 (`ldr r3, [pc, #0xa50]` inside 0x038EC89C, right after 0x038EEC10 bl #0x38f20b0 WB draw)
@@ -4024,7 +4076,7 @@ def build_cfw_image(
 
     # Build #35: Pack compiled Thumb-2 Quartz Date & Film Stamp kernel into OVERLAY_CAVE + data blob into STAMP_DATA_BASE
     stamp_code_addr = (ovl_pc + 15) & ~15
-    stamp_code_bytes, stamp_entry_addr, stamp_data_blob = build_date_stamp_blob(
+    stamp_code_bytes, stamp_entry_addr, stamp_data_blob, stamp_cn_addr = build_date_stamp_blob(
         stamp_code_addr,
         STAMP_DATA_BASE,
         looks,
@@ -4420,7 +4472,15 @@ def build_cfw_image(
             b 0x0354B37C
         """),
     ]
+    deferred_ovl_guards = []
+    ovl5_reloc_stubs = []
     for s_name, s_site, s_exp, s_code in ovl_stub_specs:
+        if s_name.startswith("ovl_guard_"):
+            deferred_ovl_guards.append((s_name, s_site, s_exp, s_code))
+            continue
+        if s_name in ("ovl_dial_h_be58", "ovl_dial_h_c158", "ovl_text_flag"):
+            ovl5_reloc_stubs.append((s_name, s_site, s_exp, s_code))
+            continue
         symbols[s_name] = ovl_pc
         o_stub = asm.asm(s_code, ovl_pc)
         buf[ovl_pc : ovl_pc + len(o_stub)] = o_stub
@@ -4457,20 +4517,38 @@ def build_cfw_image(
         ldr r12, =0x03361C14
         ldrb r12, [r12]
         cmp r2, #6
-        bhs gtxt_desc
+        bhs gtxt_chk_str
         cmp r12, #2
         ldreq r0, =0x{GRAIN_TEXT_ZH_BASE:08X}
         ldrne r0, =0x{GRAIN_TEXT_EN_BASE:08X}
         add r0, r0, r2, lsl #5
         pop {{fp, pc}}
-    gtxt_desc:
-        sub r2, r2, #32
-        cmp r2, #5
-        bhs gtxt_ret0
+    gtxt_chk_str:
+        sub r3, r2, #14
+        cmp r3, #6
+        bhs gtxt_chk_gdesc
+        cmp r12, #2
+        ldreq r0, =0x{STRENGTH_TEXT_ZH_BASE:08X}
+        ldrne r0, =0x{STRENGTH_TEXT_EN_BASE:08X}
+        add r0, r0, r3, lsl #5
+        pop {{fp, pc}}
+    gtxt_chk_gdesc:
+        sub r3, r2, #32
+        cmp r3, #5
+        bhs gtxt_chk_sdesc
         cmp r12, #2
         ldreq r0, =0x{GRAIN_DESC_ZH_BASE:08X}
         ldrne r0, =0x{GRAIN_DESC_EN_BASE:08X}
-        add r0, r0, r2, lsl #6
+        add r0, r0, r3, lsl #6
+        pop {{fp, pc}}
+    gtxt_chk_sdesc:
+        sub r3, r2, #46
+        cmp r3, #5
+        bhs gtxt_ret0
+        cmp r12, #2
+        ldreq r0, =0x{STRENGTH_DESC_ZH_BASE:08X}
+        ldrne r0, =0x{STRENGTH_DESC_EN_BASE:08X}
+        add r0, r0, r3, lsl #6
         pop {{fp, pc}}
     gtxt_ret0:
         mov r0, #0
@@ -4491,8 +4569,16 @@ def build_cfw_image(
         cmp r2, #6
         movlo r0, #1
         bxlo lr
-        sub r2, r2, #32
-        cmp r2, #5
+        sub r3, r2, #14
+        cmp r3, #6
+        movlo r0, #1
+        bxlo lr
+        sub r3, r2, #32
+        cmp r3, #5
+        movlo r0, #1
+        bxlo lr
+        sub r3, r2, #46
+        cmp r3, #5
         movlo r0, #1
         movhs r0, #0
         bx lr
@@ -4574,13 +4660,8 @@ def build_cfw_image(
         blx r12
         cmp r0, #2
         beq gset_done
-        mov r0, #0x00CA
         mov r1, #2
-        mov r2, #0
-        mov r3, r6
-        ldr r12, =0x00FB2988
-        blx r12
-        b gset_done
+        b gset_commit
     gset_restore:
         ldrb r1, [r5, #0x13B]
         tst r1, #0x80
@@ -4590,10 +4671,19 @@ def build_cfw_image(
         movhi r1, #2
         mov r0, #0
         strb r0, [r5, #0x13B]
+    gset_commit:
+        mov r4, r1
+        ldr r0, =0x019A11F0
+        ldr r12, =0x00FB061C
+        blx r12
         mov r0, #0x00CA
+        mov r1, r4
         mov r2, #0
         mov r3, r6
         ldr r12, =0x00FB2988
+        blx r12
+        ldr r0, =0x019A11F0
+        ldr r12, =0x00FB04DC
         blx r12
     gset_done:
         mov r0, #1
@@ -4632,8 +4722,441 @@ def build_cfw_image(
     )
     buf[ovl3_pc : ovl3_pc + len(c_rgg)] = c_rgg
     ovl3_pc = (ovl3_pc + len(c_rgg) + 3) & ~3
-    struct.pack_into("<I", buf, rcp_grain_guard_patch_addr, symbols["ovl3_rcp_grain_guard"])
     assert ovl3_pc <= OVERLAY_CAVE3_END, f"Overlay cave 3 overflow: {ovl3_pc:#x} > {OVERLAY_CAVE3_END:#x}"
+
+    # Compile freestanding Thumb-2 A:\XP3LOOK\LOOK_01..16.BIN loader + relocated cfw_apply_slot_recipe into OVERLAY_CAVE5
+    xp3look_code_bytes, xp3look_entry_addr = build_xp3look_overlay_blob(OVERLAY_CAVE5_START)
+    ovl5_pc = (OVERLAY_CAVE5_START + len(xp3look_code_bytes) + 3) & ~3
+    buf[OVERLAY_CAVE5_START : OVERLAY_CAVE5_START + len(xp3look_code_bytes)] = xp3look_code_bytes
+    symbols["xpro3_xp3look_sync"] = xp3look_entry_addr
+    struct.pack_into("<I", buf, sublcd_xlk_patch_addr, xp3look_entry_addr)
+    struct.pack_into("<I", buf, seg0_xlk_patch_addr, xp3look_entry_addr)
+
+    symbols["cfw_apply_slot_recipe"] = ovl5_pc
+    code_rcp = asm.asm(
+        f"""
+        push {{r4-r10, fp, lr}}
+        sub sp, sp, #564
+        mov r5, r0
+        ldr r0, =0x01A54A23
+        ldrb r0, [r0]
+        cmp r0, #1
+        beq rcp_done
+        cmp r5, #0
+        bne rcp_custom_entry
+
+        ldr r9, =0x{STOCK_IQ_SNAP_BASE:08X}
+        ldrb r0, [r9, #0x10]
+        cmp r0, #0
+        beq rcp_done
+        mov r0, #0
+        strb r0, [r9, #0x10]
+        ldr r0, =0x01A54A25
+        ldrb r0, [r0]
+        ldrb r1, [r9, #0x11]
+        cmp r1, r0
+        bne rcp_done
+        ldr r0, [r9, #0x18]
+        ldr r1, [r9, #0x1C]
+        cmp r0, r1
+        bne rcp_done
+        ldrb r7, [r9, #0x12]
+        cmp r7, #0
+        beq rcp_done
+        bl rcp_v_104b1fc
+        mov r6, r0
+        ldr r0, [r9, #0x14]
+        add r0, r0, #1
+        str r0, [r9, #0x14]
+        mov r8, r9
+        b rcp_apply_entry
+
+    rcp_custom_entry:
+        ldr r4, =0x{RECIPE_STORE_BASE:08X}
+        ldr r0, [r4, #0x00]
+        ldr r1, =0x{RECIPE_BIN_MAGIC:08X}
+        cmp r0, r1
+        bne rcp_done
+        cmp r5, #1
+        blo rcp_done
+        cmp r5, #{MAX_SLOTS}
+        bhi rcp_done
+
+        ldr r0, [r4, #0x08]
+        cmp r0, #0
+        bne rcp_sync_xp3look
+        mov r0, #1
+        str r0, [r4, #0x08]
+        ldr r0, =0x0199353C
+        ldr r0, [r0]
+        cmp r0, #0
+        beq rcp_sync_xp3look
+
+        mov r0, #0
+        bl rcp_v_114dc1c
+        cmp r0, #0x41
+        blt rcp_sd_try1
+        cmp r0, #0x5A
+        bgt rcp_sd_try1
+        mov r6, r0
+        bl rcp_v_114d490
+        cmp r0, #0
+        beq rcp_sd_have_drv
+    rcp_sd_try1:
+        mov r0, #1
+        bl rcp_v_114dc1c
+        cmp r0, #0x41
+        blt rcp_sync_xp3look
+        cmp r0, #0x5A
+        bgt rcp_sync_xp3look
+        mov r6, r0
+        bl rcp_v_114d490
+        cmp r0, #0
+        bne rcp_sync_xp3look
+
+    rcp_sd_have_drv:
+        add r8, sp, #536
+        strb r6, [r8]
+        adr r1, rcp_path_tail
+        add r2, r8, #1
+    rcp_cp_path:
+        ldrb r0, [r1], #1
+        strb r0, [r2], #1
+        cmp r0, #0
+        bne rcp_cp_path
+
+        mov r0, r8
+        mov r1, #0
+        bl rcp_v_114e660
+        cmp r0, #0
+        beq rcp_sync_xp3look
+        mov r9, r0
+        mov r1, #{RECIPE_BIN_SIZE}
+        mov r2, sp
+        bl rcp_v_114e7c0
+        mov r6, r0
+        mov r0, r9
+        bl rcp_v_114e754
+        cmp r6, #{RECIPE_BIN_SIZE}
+        cmpne r6, #{RECIPE_BIN_SIZE_LEGACY}
+        bne rcp_sync_xp3look
+        ldr r0, [sp, #0x00]
+        ldr r1, =0x{RECIPE_BIN_MAGIC:08X}
+        cmp r0, r1
+        bne rcp_sync_xp3look
+        ldr r0, [sp, #0x04]
+        cmp r0, #2
+        bhi rcp_sync_xp3look
+        str r0, [r4, #0x04]
+        mov r1, #0x10
+    rcp_cp_entries:
+        ldr r0, [sp, r1]
+        str r0, [r4, r1]
+        add r1, r1, #4
+        cmp r1, r6
+        blo rcp_cp_entries
+
+    rcp_sync_xp3look:
+        ldr r0, =0x0199353C
+        ldr r0, [r0]
+        cmp r0, #0
+        beq rcp_check_mode
+        ldr r0, =0x{LUT_SLOT_DIR_BASE:08X}
+        mov r1, r5
+        ldr r12, =0x{xp3look_entry_addr:08X}
+        blx r12
+
+    rcp_check_mode:
+        ldr r1, =0x{STATE_BASE:08X}
+        ldr r1, [r1, #0x04]
+        cmp r5, r1
+        bhi rcp_done
+        ldr r7, [r4, #0x04]
+        cmp r7, #0
+        beq rcp_done
+        sub r0, r5, #1
+        add r8, r4, #0x10
+        add r8, r8, r0, lsl #5
+        ldr r0, [r8, #0x10]
+        tst r0, #1
+        beq rcp_done
+
+        bl rcp_v_104b1fc
+        mov r6, r0
+
+        ldr r9, =0x{STOCK_IQ_SNAP_BASE:08X}
+        ldrb r0, [r9, #0x10]
+        cmp r0, #0
+        beq rcp_take_snap
+        ldr r0, =0x01A54A25
+        ldrb r0, [r0]
+        ldrb r1, [r9, #0x11]
+        cmp r0, r1
+        bne rcp_take_snap
+        ldr r0, [r9, #0x18]
+        ldr r1, [r9, #0x1C]
+        cmp r0, r1
+        beq rcp_apply_entry
+    rcp_take_snap:
+        push {{r4, r5}}
+        adr r4, rcp_tex_sps
+        mov r5, #0
+    snap_tex_loop:
+        ldrh r0, [r4], #2
+        mov r1, #0
+        mov r2, #0
+        mov r3, r6
+        bl rcp_v_ffe944
+        strb r0, [r9, r5]
+        add r5, r5, #1
+        cmp r5, #10
+        blo snap_tex_loop
+        ldr r0, =0x03E9
+        mov r1, #0
+        mov r2, #0
+        mov r3, r6
+        bl rcp_v_ffe944
+        strb r0, [r9, #0x0A]
+        ldr r0, =0x035C
+        mov r1, #0
+        mov r2, #0
+        mov r3, r6
+        bl rcp_v_ffe944
+        strb r0, [r9, #0x0B]
+        strb r0, [r9, #0x13]
+        mov r5, r0
+        ldr r0, =0x035E
+        mov r1, #0
+        mov r2, #0
+        mov r3, r6
+        bl rcp_v_ffe944
+        strh r0, [r9, #0x0C]
+        cmp r5, #11
+        movhi r5, #0
+        adr r4, rcp_wb_shift_r_off
+        ldrb r4, [r4, r5]
+        add r4, r4, #0x0400
+        mov r0, r4
+        mov r1, #0
+        mov r2, #0
+        mov r3, r6
+        bl rcp_v_ffe944
+        strb r0, [r9, #0x0E]
+        add r0, r4, #0x1A
+        mov r1, #0
+        mov r2, #0
+        mov r3, r6
+        bl rcp_v_ffe944
+        strb r0, [r9, #0x0F]
+        mov r0, #1
+        strb r0, [r9, #0x10]
+        ldr r0, =0x01A54A25
+        ldrb r0, [r0]
+        strb r0, [r9, #0x11]
+        strb r7, [r9, #0x12]
+        ldr r0, [r9, #0x1C]
+        str r0, [r9, #0x18]
+        pop {{r4, r5}}
+
+    rcp_apply_entry:
+        adr r9, rcp_tex_sps
+        mov r10, #0
+    rcp_tex_loop:
+        ldrh r0, [r9], #2
+        ldrb r1, [r8, r10]
+        cmp r10, #0
+        ldreq r12, =0x{symbols["ovl3_rcp_grain_guard"]:08X}
+        blxeq r12
+        mov r2, #0
+        mov r3, r6
+        bl rcp_v_fb2988
+        add r10, r10, #1
+        cmp r10, #10
+        blo rcp_tex_loop
+
+        cmp r7, #2
+        blo rcp_applied
+        ldr r0, =0x03E9
+        ldrb r1, [r8, #0x0A]
+        mov r2, #0
+        mov r3, r6
+        bl rcp_v_fb2988
+
+        ldr r0, =0x035C
+        ldrb r1, [r8, #0x0B]
+        mov r10, r1
+        mov r2, #0
+        mov r3, r6
+        bl rcp_v_fb2988
+
+        cmp r5, #0
+        beq rcp_chk_k_val
+        cmp r10, #8
+        bne rcp_set_wb_shift
+    rcp_chk_k_val:
+        ldrh r1, [r8, #0x0C]
+        ldr r0, =2500
+        cmp r1, r0
+        blo rcp_set_wb_shift
+        ldr r0, =0x035E
+        mov r2, #0
+        mov r3, r6
+        bl rcp_v_fb2988
+
+    rcp_set_wb_shift:
+        cmp r10, #11
+        movhi r10, #0
+        adr r9, rcp_wb_shift_r_off
+        ldrb r10, [r9, r10]
+        add r10, r10, #0x0400
+        mov r0, r10
+        ldrb r1, [r8, #0x0E]
+        mov r2, #0
+        mov r3, r6
+        bl rcp_v_fb2988
+
+        add r0, r10, #0x1A
+        ldrb r1, [r8, #0x0F]
+        mov r2, #0
+        mov r3, r6
+        bl rcp_v_fb2988
+
+    rcp_applied:
+        cmp r5, #0
+        beq rcp_done
+        ldr r0, [r4, #0x0C]
+        add r0, r0, #1
+        str r0, [r4, #0x0C]
+
+    rcp_done:
+        add sp, sp, #564
+        pop {{r4-r10, fp, pc}}
+
+    rcp_v_104b1fc:
+        ldr pc, [pc, #-4]
+        .word 0x0104B1FC
+    rcp_v_114dc1c:
+        ldr pc, [pc, #-4]
+        .word 0x0114DC1C
+    rcp_v_114d490:
+        ldr pc, [pc, #-4]
+        .word 0x0114D490
+    rcp_v_114e660:
+        ldr pc, [pc, #-4]
+        .word 0x0114E660
+    rcp_v_114e7c0:
+        ldr pc, [pc, #-4]
+        .word 0x0114E7C0
+    rcp_v_114e754:
+        ldr pc, [pc, #-4]
+        .word 0x0114E754
+    rcp_v_ffe944:
+        ldr pc, [pc, #-4]
+        .word 0x00FFE944
+    rcp_v_fb2988:
+        ldr pc, [pc, #-4]
+        .word 0x00FB2988
+    .ltorg
+    .balign 2
+    rcp_tex_sps:
+        .hword 0x00CA, 0x00CB, 0x036C, 0x00CD, 0x00CE, 0x03FC, 0x03FE, 0x03F6, 0x03F8, 0x036A
+    .balign 4
+    rcp_wb_shift_r_off:
+        .byte 3, 8, 9, 10, 11, 12, 13, 14, 7, 4, 5, 6
+    .balign 4
+    rcp_path_tail:
+        .byte 0x3A, 0x5C, 0x58, 0x50, 0x33, 0x52, 0x43, 0x50, 0x2E, 0x42, 0x49, 0x4E, 0x00, 0x00, 0x00, 0x00
+        """,
+        ovl5_pc,
+    )
+    buf[ovl5_pc : ovl5_pc + len(code_rcp)] = code_rcp
+    ovl5_pc = (ovl5_pc + len(code_rcp) + 3) & ~3
+
+    # Relocated hook_icon_ptr into OVERLAY_CAVE5 (keeps --enable-sd-log comfortably inside overlay_rwx!)
+    symbols["hook_icon_ptr"] = ovl5_pc
+    oi_ptr = asm.asm(
+        f"""
+        lsr r3, r0, #24
+        cmp r3, #0xFC
+        bne stock_hook_icon_ptr
+        and r2, r0, #0xFF
+        cmp r2, #0
+        beq ret0_hook_icon_ptr
+        sub r2, r2, #1
+        ubfx r3, r0, #8, #4
+        cmp r3, #3
+        bhs chk_asp_hook_icon_ptr
+        ldr r12, =0x{STATE_BASE:08X}
+        ldr r12, [r12, #0x04]
+        cmp r2, r12
+        bhs ret0_hook_icon_ptr
+        b body_hook_icon_ptr
+    chk_asp_hook_icon_ptr:
+        cmp r3, #6
+        bhi ret0_hook_icon_ptr
+        cmp r2, #6
+        bhs ret0_hook_icon_ptr
+    body_hook_icon_ptr:
+        {icon_bodies["hook_icon_ptr"].replace("{lbl}", "hook_icon_ptr")}
+    ret0_hook_icon_ptr:
+        mov r0, #0
+        bx lr
+    stock_hook_icon_ptr:
+        str fp, [sp, #-4]!
+        b 0x{HOOK_ICON_PTR + 4:08X}
+        """,
+        ovl5_pc,
+    )
+    buf[ovl5_pc : ovl5_pc + len(oi_ptr)] = oi_ptr
+    ovl5_pc = (ovl5_pc + len(oi_ptr) + 3) & ~3
+    for s_name, s_site, s_exp, s_code in ovl5_reloc_stubs:
+        symbols[s_name] = ovl5_pc
+        o_stub = asm.asm(s_code, ovl5_pc)
+        buf[ovl5_pc : ovl5_pc + len(o_stub)] = o_stub
+        ovl5_pc = (ovl5_pc + len(o_stub) + 3) & ~3
+        ovl_extra_patches.append((s_site, s_exp, symbols[s_name], s_name.upper()))
+    assert ovl5_pc <= OVERLAY_CAVE5_END, f"Overlay cave 5 overflow: {ovl5_pc:#x} > {OVERLAY_CAVE5_END:#x}"
+    struct.pack_into("<I", buf, spn_rcp_patch_addr, symbols["cfw_apply_slot_recipe"])
+
+    xp3look_dir_blob = (
+        struct.pack("<16I", *slot_packed_ptrs)
+        + struct.pack("<16I", *slot_hashes)
+        + struct.pack("<16I", *slot_fast_hashes)
+        + struct.pack(
+            "<33I28sI",
+            XLK_DIR_MAGIC,
+            0,  # scan_done
+            0,  # sd_mask
+            0,  # cached_slot
+            0,  # load_cnt
+            0,  # rle_ping_pong
+            STATE_BASE,
+            META_BASE,
+            RECIPE_STORE_BASE,
+            SUBLCD_STORE_BASE,
+            SUBLCD_ACTIVE_BASE,
+            DYN_SUBLCD_RLE_B0,
+            DYN_SUBLCD_RLE_B1,
+            DIAL_ICON_EXT_BASE,
+            DYN_PACKED_LUT_BASE,
+            HAL_SCRATCH_BASE,
+            stamp_cn_addr,
+            0x0199353C,
+            arr_000f, arr_012f, arr_007e,
+            x18_000f, x18_012f, x18_007e,
+            stcnt_000f, stcnt_012f, stcnt_007e,
+            0x0114DC1C,
+            0x0114D490,
+            0x0114E660,
+            0x0114E7C0,
+            0x0114E754,
+            len(looks),
+            b"A:\\XP3LOOK\\LOOK_01.BIN\x00".ljust(28, b"\x00"),
+            SCRATCH_BUSY_BASE + 0x0D,
+        )
+    )
+    assert len(xp3look_dir_blob) <= 512
+    buf[LUT_SLOT_DIR_BASE : LUT_SLOT_DIR_BASE + len(xp3look_dir_blob)] = xp3look_dir_blob
 
     # Build #31: hook_text_get & hook_text_lines placed cleanly inside OVERLAY_CAVE (Thumb-2 Halation freed +2.3 KiB!)
     symbols["hook_text_get"] = ovl_pc
@@ -4687,6 +5210,12 @@ def build_cfw_image(
         add r0, r0, r2, lsl #6
         pop {{fp, pc}}
     check_film_text:
+        push {{r0-r3, r12, lr}}
+        ldr r0, =0x{LUT_SLOT_DIR_BASE:08X}
+        mov r1, #0
+        ldr r12, =0x{xp3look_entry_addr:08X}
+        blx r12
+        pop {{r0-r3, r12, lr}}
         sub r2, r2, #1
         lsr r3, r2, #1
         ldr r12, =0x{STATE_BASE:08X}
@@ -4842,6 +5371,12 @@ def build_cfw_image(
     )
     buf[ovl2_pc : ovl2_pc + len(c_bchk)] = c_bchk
     ovl2_pc = (ovl2_pc + len(c_bchk) + 3) & ~3
+    for s_name, s_site, s_exp, s_code in deferred_ovl_guards:
+        symbols[s_name] = ovl2_pc
+        o_stub = asm.asm(s_code, ovl2_pc)
+        buf[ovl2_pc : ovl2_pc + len(o_stub)] = o_stub
+        ovl2_pc = (ovl2_pc + len(o_stub) + 3) & ~3
+        ovl_extra_patches.append((s_site, s_exp, symbols[s_name], s_name.upper()))
     assert ovl2_pc <= OVERLAY_CAVE2_END, f"Overlay cave 2 overflow: {ovl2_pc:#x} > {OVERLAY_CAVE2_END:#x}"
 
     # seg1_clip_letterbox: Build #32 shared symmetric digital-black letterbox/pillarbox clipper for
@@ -5072,6 +5607,9 @@ def build_cfw_image(
         ldr r12, =0x{STATE_MAGIC:08X}
         cmp r3, r12
         bne hal_sample_post
+        ldr r12, =0x{SCRATCH_BUSY_BASE:08X}
+        mov r0, #1
+        strb r0, [r12, #0x0D]
         ldr r12, =0x{symbols["ovl_check_beauty_slim"]:08X}
         blx r12
         ldr r2, =0x{STATE_BASE:08X}
@@ -5116,9 +5654,12 @@ def build_cfw_image(
         beq check_date_stamp
         cmp r3, #4
         bhi check_date_stamp
+        ldr r0, [r2, #0x124]
+        ldr r1, [sp, #36]
+        bl 0x{symbols["seg0_mix_leak_seed"]:08X}
+        ldrb r3, [r2, #0x120]
         ldrb r12, [r2, #0x121]
         and r12, r12, #3
-        ldr r0, [r2, #0x124]
         sub sp, sp, #16
         ldr r1, =0x{LEAK_CTX_BASE:08X}
         str r1, [sp, #0]
@@ -5176,6 +5717,9 @@ def build_cfw_image(
         ldr r12, =0x00058C7C
         blx r12
     hal_sample_post:
+        ldr r12, =0x{SCRATCH_BUSY_BASE:08X}
+        mov r0, #0
+        strb r0, [r12, #0x0D]
         add sp, sp, #16
         ldr r0, [r6, #0x04]
         ldr r1, [r6, #0x0C]
@@ -5693,10 +6237,35 @@ def build_cfw_image(
             "packed_slot_bytes": LUT_PACKED_SLOT_BYTES,
             "slot_size": LUT_SIZE_BYTES,
             "max_slots": MAX_SLOTS,
+            "max_builtin_slots": MAX_BUILTIN_SLOTS,
             "slot_count": len(looks),
             "default_active_slot": default_active_slot,
             "store_word_sum": hex(lut_sum),
-            "slot_hashes": [hex(h) for h in slot_hashes],
+            "slot_hashes": [hex(h) for h in slot_hashes[: len(looks)]],
+        },
+        "xp3look": {
+            "dir_base": hex(LUT_SLOT_DIR_BASE),
+            "dyn_packed_lut_base": hex(DYN_PACKED_LUT_BASE),
+            "dyn_sublcd_rle_b0": hex(DYN_SUBLCD_RLE_B0),
+            "dyn_sublcd_rle_b1": hex(DYN_SUBLCD_RLE_B1),
+            "dial_icon_ext_base": hex(DIAL_ICON_EXT_BASE),
+            "scratch_busy_addr": hex(SCRATCH_BUSY_BASE + 0x0D),
+            "code_base": hex(OVERLAY_CAVE5_START),
+            "code_bytes": len(xp3look_code_bytes),
+            "entry_addr": hex(xp3look_entry_addr),
+            "sd_pattern": "A:\\XP3LOOK\\LOOK_01..16.BIN",
+        },
+        "film_strength": {
+            "row_id": "0xaf",
+            "menu_id": "0x41b",
+            "subprop": "0x5f3",
+            "menu_base": hex(MENU_STRENGTH_BASE),
+            "state_base": hex(STRENGTH_STATE_BASE),
+            "code_base": hex(STRENGTH_CODE_BASE),
+            "code_bytes": len(fs_code_bytes),
+            "apply_entry_addr": hex(fs_apply_addr),
+            "fast_check_entry_addr": hex(fs_fast_addr),
+            "modes": ["50%", "75%", "100%", "125%", "150%"],
         },
         "state_base": hex(STATE_BASE),
         "meta_base": hex(META_BASE),
@@ -5788,6 +6357,7 @@ def build_cfw_image(
             "overlay_rwx": [hex(OVERLAY_CAVE_START), hex(ovl_pc)],
             "overlay_rwx_cave2": [hex(OVERLAY_CAVE2_START), hex(ovl2_pc)],
             "overlay_rwx_cave3": [hex(OVERLAY_CAVE3_START), hex(ovl3_pc)],
+            "overlay_rwx_cave5": [hex(OVERLAY_CAVE5_START), hex(ovl5_pc)],
         },
         "symbols": {k: hex(v) for k, v in symbols.items()},
         "hooks": [{"site": hex(s), "target": hex(d), "name": n} for s, _, d, n in patches],
